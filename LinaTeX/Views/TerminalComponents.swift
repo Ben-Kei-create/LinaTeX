@@ -1,93 +1,174 @@
 import SwiftUI
 
-// MARK: - Terminal Panel (Modern Light)
-
+/// A simulated terminal for the learning exercise, not the device's real shell.
+/// Keep the terminal dark in both app appearances to make commands and results
+/// visually distinct from the surrounding lesson.
 struct TerminalPanel: View {
     let input: String
     let output: String
     let state: LessonState
     var minHeight: CGFloat = 120
+    @ScaledMetric(relativeTo: .body) private var codeSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var panelHeight: CGFloat = 156
+
+    private let shellBackground = Color(hex: 0x10191D)
+    private let toolbarBackground = Color(hex: 0x1B282D)
+    private let shellBorder = Color(hex: 0x31434A)
+    private let shellText = Color(hex: 0xE6F0EF)
+    private let mutedText = Color(hex: 0xA8BAB8)
+    private let promptColor = Color(hex: 0x86E4B3)
+
+    private var status: (title: String, icon: String, color: Color) {
+        switch state {
+        case .waiting:
+            return ("入力待ち", "circle.dashed", mutedText)
+        case .correct:
+            return ("正解", "checkmark.circle.fill", promptColor)
+        case .wrong:
+            return ("再挑戦", "exclamationmark.circle.fill", Color(hex: 0xFFC38A))
+        case .completed:
+            return ("完了", "checkmark.circle.fill", promptColor)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Terminal header bar - compact
-            HStack(spacing: 6) {
-                Circle().fill(Color(hex: 0xFF5F57)).frame(width: 8, height: 8)
-                Circle().fill(Color(hex: 0xFEBC2E)).frame(width: 8, height: 8)
-                Circle().fill(Color(hex: 0x28C840)).frame(width: 8, height: 8)
-                Spacer()
-                Text("terminal")
-                    .font(.system(size: 10, weight: .regular, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.4))
-                Spacer()
-                Color.clear.frame(width: 30, height: 1)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Color(hex: 0x0F172A))
-
-            // Terminal body - compact
+            header
+            Divider().overlay(shellBorder)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 4) {
-                            Text("user")
-                                .foregroundColor(Color(hex: 0x10B981))
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                            Text("$ ")
-                                .foregroundColor(Color.white.opacity(0.6))
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                            Text(input)
-                                .foregroundColor(.white)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                            if state == .waiting {
-                                CursorView()
-                            }
-                            Spacer()
-                        }
-                        .id("input")
+                    VStack(alignment: .leading, spacing: 14) {
+                        commandLine
 
                         if !output.isEmpty {
-                            Text(output)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                                .foregroundColor(Color.white.opacity(0.8))
-                                .lineSpacing(1)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id("output")
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("実行結果")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(mutedText)
+                                    .accessibilityHidden(true)
+                                ScrollView(.horizontal) {
+                                    Text(verbatim: output)
+                                        .font(.system(size: codeSize, design: .monospaced))
+                                        .foregroundStyle(shellText)
+                                        .lineSpacing(4)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .accessibilityLabel("実行結果")
+                                .accessibilityValue(output)
+                            }
+                            .id("terminalOutput")
+                        } else {
+                            Text("ここにコマンドの実行結果が表示されます。")
+                                .font(.footnote)
+                                .foregroundStyle(mutedText)
                         }
-
-                        Spacer()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .onChange(of: output) { _, _ in
-                        withAnimation { proxy.scrollTo("output", anchor: .bottom) }
-                    }
+                    .padding(14)
+                }
+                .frame(height: max(minHeight, panelHeight))
+                .onChange(of: output) { _, newOutput in
+                    guard !newOutput.isEmpty else { return }
+                    // Output can arrive character-by-character. Avoid repeatedly
+                    // animating the scroll during the simulator's typing effect.
+                    proxy.scrollTo("terminalOutput", anchor: .bottom)
                 }
             }
-            .frame(minHeight: minHeight)
-            .background(Color(hex: 0x1E293B))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: ModernTheme.shadowColorMedium, radius: 8, x: 0, y: 2)
+        .background(shellBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(shellBorder, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Linux演習端末。端末を模擬した学習環境です")
+    }
+
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                terminalTitle
+                Spacer(minLength: 10)
+                statusBadge
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                terminalTitle
+                statusBadge
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(toolbarBackground)
+    }
+
+    private var terminalTitle: some View {
+        HStack(spacing: 8) {
+            Label("演習端末", systemImage: "terminal")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(shellText)
+            Text("SIM")
+                .font(.caption2.monospaced().weight(.medium))
+                .foregroundStyle(promptColor)
+                .padding(.vertical, 3)
+                .padding(.horizontal, 6)
+                .background(promptColor.opacity(0.12), in: Capsule())
+                .accessibilityHidden(true)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var statusBadge: some View {
+        Label(status.title, systemImage: status.icon)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(status.color)
+            .accessibilityLabel("状態：\(status.title)")
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var commandLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("$")
+                .font(.system(size: codeSize, weight: .semibold, design: .monospaced))
+                .foregroundStyle(promptColor)
+                .accessibilityHidden(true)
+            if input.isEmpty {
+                Text("コマンドを選択")
+                    .font(.subheadline)
+                    .foregroundStyle(mutedText)
+                if state == .waiting { CursorView() }
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(verbatim: input)
+                            .font(.system(size: codeSize, weight: .medium, design: .monospaced))
+                            .foregroundStyle(shellText)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: true, vertical: false)
+                        if state == .waiting { CursorView() }
+                    }
+                }
+                .accessibilityLabel("選択したコマンド")
+                .accessibilityValue(input)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
-// MARK: - Cursor
-
+/// A quiet cursor: no flashing for reduced-motion users.
 struct CursorView: View {
-    @State private var visible = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var cursorHeight: CGFloat = 14
 
     var body: some View {
         Rectangle()
-            .fill(Color(hex: 0x10B981))
-            .frame(width: 6, height: 11)
-            .opacity(visible ? 0.9 : 0.2)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.55).repeatForever()) {
-                    visible.toggle()
-                }
-            }
+            .fill(Color(hex: 0x86E4B3))
+            .frame(width: 7, height: cursorHeight)
+            .opacity(reduceMotion ? 0.65 : 0.9)
+            .accessibilityHidden(true)
     }
 }

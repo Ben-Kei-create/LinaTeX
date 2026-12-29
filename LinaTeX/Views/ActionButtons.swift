@@ -20,7 +20,7 @@ struct PrimaryActionButton: View {
     let action: () -> Void
 
     var fillColor: Color {
-        if disabled { return ModernTheme.borderStrong }
+        if disabled { return ModernTheme.bgSubtle }
         switch style {
         case .primary: return color
         case .secondary: return ModernTheme.bgSubtle
@@ -30,9 +30,9 @@ struct PrimaryActionButton: View {
     }
 
     var foregroundColor: Color {
-        if disabled { return .white }
+        if disabled { return ModernTheme.textSecondary }
         switch style {
-        case .primary, .success, .danger: return .white
+        case .primary, .success, .danger: return ModernTheme.onAccent
         case .secondary: return ModernTheme.textPrimary
         }
     }
@@ -55,14 +55,15 @@ struct PrimaryActionButton: View {
                 Text(title)
                     .font(ModernFont.bodyEmphasizedSmall)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 12)
                     .fill(fillColor)
             )
             .foregroundColor(foregroundColor)
-            .shadow(color: shadowColor, radius: 6, x: 0, y: 2)
+            .shadow(color: shadowColor.opacity(0.2), radius: 3, x: 0, y: 1)
         }
         .disabled(disabled)
     }
@@ -175,6 +176,7 @@ struct ArgumentChoiceSection: View {
     let accentColor: Color
     let isDisabled: Bool
     let action: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -182,7 +184,7 @@ struct ArgumentChoiceSection: View {
                 .font(ModernFont.labelMedium)
                 .foregroundColor(ModernTheme.textSecondary)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [dynamicTypeSize.isAccessibilitySize ? GridItem(.flexible()) : GridItem(.adaptive(minimum: 140), spacing: 8)], alignment: .leading, spacing: 8) {
                 ForEach(arguments, id: \.self) { argument in
                     Button {
                         action(argument)
@@ -194,10 +196,9 @@ struct ArgumentChoiceSection: View {
                             Text(argument)
                                 .font(ModernFont.codeSmall)
                                 .foregroundColor(ModernTheme.textPrimary)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.82)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 11)
@@ -247,7 +248,7 @@ struct CommandButton: View {
                     Text(option.label)
                         .font(ModernFont.codeSmall)
                         .foregroundColor(ModernTheme.textPrimary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     if option.icon != "circle" {
                         HStack(spacing: 4) {
                             Image(systemName: option.icon)
@@ -261,6 +262,7 @@ struct CommandButton: View {
 
                 Spacer()
             }
+            .frame(minHeight: 48)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(
@@ -334,8 +336,7 @@ struct QuizChoiceButton: View {
                     .font(ModernFont.bodyMedium)
                     .foregroundColor(ModernTheme.textPrimary)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.86)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 8)
 
@@ -349,6 +350,7 @@ struct QuizChoiceButton: View {
                         .foregroundColor(isSelected ? accentColor : ModernTheme.textTertiary)
                 }
             }
+            .frame(minHeight: 48)
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -3,7 +3,11 @@ import Foundation
 // Persists all user progress to UserDefaults so nothing is lost on app close.
 final class ProgressStore {
     static let shared = ProgressStore()
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     private enum Keys {
         static let completedLessonIDs = "lt_completedLessonIDs"
@@ -18,6 +22,18 @@ final class ProgressStore {
     var completedLessonIDs: Set<String> {
         get { Set(defaults.stringArray(forKey: Keys.completedLessonIDs) ?? []) }
         set { defaults.set(Array(newValue), forKey: Keys.completedLessonIDs) }
+    }
+
+    // Keep only local guide position and selected option, no free-form learner data.
+    // Increment the namespace when changing the dialogue storage format.
+    func guideProgress(for lessonID: UUID) -> LessonDialogueProgress? {
+        guard let data = defaults.data(forKey: "lt_guide_v1_" + lessonID.uuidString) else { return nil }
+        return try? JSONDecoder().decode(LessonDialogueProgress.self, from: data)
+    }
+
+    func saveGuideProgress(_ progress: LessonDialogueProgress, for lessonID: UUID) {
+        guard let data = try? JSONEncoder().encode(progress) else { return }
+        defaults.set(data, forKey: "lt_guide_v1_" + lessonID.uuidString)
     }
 
     var totalXP: Int {

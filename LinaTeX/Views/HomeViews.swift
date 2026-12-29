@@ -4,289 +4,223 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject var vm: AppViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize: DynamicTypeSize
 
     var totalCompleted: Int { vm.completedLessons.count }
     var totalLessons: Int { vm.courses.reduce(0) { $0 + $1.totalLessons } }
+    private var totalProgress: Double {
+        let value = vm.totalProgress()
+        return value.isFinite ? max(0, min(1, value)) : 0
+    }
 
     var body: some View {
-        ZStack {
-            ModernTheme.backgroundGradient.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-
-                        // ── Title + Nav Icons ────────────────────────────────
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("LinaTeX")
-                                    .font(ModernFont.displayLarge)
-                                    .foregroundColor(ModernTheme.textPrimary)
-                                Text("Linuxを楽しく学ぼう")
-                                    .font(ModernFont.bodySmall)
-                                    .foregroundColor(ModernTheme.textSecondary)
-                            }
-                            Spacer()
-                            HStack(spacing: 10) {
-                                // Command Dictionary
-                                Button { vm.navigateToCommandDictionary() } label: {
-                                    Image(systemName: "book.closed.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundColor(ModernTheme.primary)
-                                        .frame(width: 36, height: 36)
-                                        .background(Circle().fill(ModernTheme.bgCard))
-                                        .shadow(color: ModernTheme.shadowColor, radius: 4, x: 0, y: 1)
-                                }
-                                .accessibilityLabel("Linuxコマンド辞典")
-                                .accessibilityHint("Linux コマンドの詳細情報を検索・参照できます")
-
-                                // Achievements
-                                NavigationLink(destination: AchievementsView(vm: vm)) {
-                                    Image(systemName: "trophy.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundColor(ModernTheme.warning)
-                                        .frame(width: 36, height: 36)
-                                        .background(Circle().fill(ModernTheme.bgCard))
-                                        .shadow(color: ModernTheme.shadowColor, radius: 4, x: 0, y: 1)
-                                }
-                                .accessibilityLabel("アチーブメント")
-                                .accessibilityHint("獲得したバッジと学習成果を確認できます")
-
-                                // Statistics
-                                NavigationLink(destination: StatisticsView(vm: vm)) {
-                                    Image(systemName: "chart.bar.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundColor(ModernTheme.primary)
-                                        .frame(width: 36, height: 36)
-                                        .background(Circle().fill(ModernTheme.bgCard))
-                                        .shadow(color: ModernTheme.shadowColor, radius: 4, x: 0, y: 1)
-                                }
-                                .accessibilityLabel("統計情報")
-                                .accessibilityHint("学習統計とパフォーマンス分析を表示します")
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-
-                        // ── Overall Progress Card ────────────────────────────
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("学習進捗")
-                                        .font(ModernFont.labelSmall)
-                                        .foregroundColor(.white.opacity(0.85))
-                                    Text("\(totalCompleted) / \(totalLessons) レッスン")
-                                        .font(ModernFont.headlineSmall)
-                                        .foregroundColor(.white)
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text("\(Int(vm.totalProgress() * 100))%")
-                                        .font(ModernFont.displaySmall)
-                                        .foregroundColor(.white)
-                                    if vm.streak > 0 {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "flame.fill")
-                                                .font(.system(size: 14, weight: .semibold))
-                                            Text("\(vm.streak)日連続")
-                                                .font(ModernFont.labelMedium)
-                                                .fontWeight(.semibold)
-                                        }
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color(hex: 0xFF6B35).opacity(0.9))
-                                        .cornerRadius(6)
-                                    }
-                                }
-                            }
-                            ProgressBarView(
-                                progress: vm.totalProgress(),
-                                tint: .white,
-                                track: Color.white.opacity(0.25)
-                            )
-                        }
-                        .padding(14)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(ModernTheme.heroGradient))
-                        .shadow(color: ModernTheme.secondary.opacity(0.2), radius: 12, x: 0, y: 4)
-                        .padding(.horizontal, 16)
-                        .accessibilityLabel("学習進捗")
-                        .accessibilityValue("\(totalCompleted)個のレッスン完了、全体の\(Int(vm.totalProgress() * 100))%")
-                        .accessibilityHint(vm.streak > 0 ? "\(vm.streak)日連続学習中です" : "新しく学習を始めましょう")
-
-                        // ── Today's Learning Summary ────────────────────────────
-                        if vm.todayLessonsCompleted > 0 || vm.todayEstimatedMinutes > 0 {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("本日の学習")
-                                        .font(ModernFont.labelSmall)
-                                        .foregroundColor(ModernTheme.textSecondary)
-                                    HStack(spacing: 12) {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 12))
-                                            Text("\(vm.todayLessonsCompleted)問")
-                                                .font(ModernFont.bodyEmphasizedSmall)
-                                        }
-                                        .foregroundColor(ModernTheme.success)
-
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "clock.fill")
-                                                .font(.system(size: 12))
-                                            Text("\(vm.todayEstimatedMinutes)分")
-                                                .font(ModernFont.bodyEmphasizedSmall)
-                                        }
-                                        .foregroundColor(ModernTheme.primary)
-                                    }
-                                }
-                                Spacer()
-                            }
-                            .padding(12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(ModernTheme.successSoft.opacity(0.3))
-                            )
-                            .padding(.horizontal, 16)
-                        }
-
-                        // ── Achievement Stats ──────────────────────────────
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 14))
-                                    Text("獲得ポイント")
-                                        .font(ModernFont.labelSmall)
-                                }
-                                .foregroundColor(ModernTheme.warning)
-
-                                Text("\(vm.totalXP) XP")
-                                    .font(ModernFont.headlineSmall)
-                                    .foregroundColor(ModernTheme.textPrimary)
-                            }
-
-                            Spacer()
-
-                            VStack(alignment: .trailing, spacing: 6) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "target")
-                                        .font(.system(size: 14))
-                                    Text("正解率")
-                                        .font(ModernFont.labelSmall)
-                                }
-                                .foregroundColor(ModernTheme.success)
-
-                                if vm.totalLessonAttempts > 0 {
-                                    Text("\(Int(Double(vm.correctAnswers) / Double(vm.totalLessonAttempts) * 100))%")
-                                        .font(ModernFont.headlineSmall)
-                                        .foregroundColor(ModernTheme.textPrimary)
-                                } else {
-                                    Text("---")
-                                        .font(ModernFont.headlineSmall)
-                                        .foregroundColor(ModernTheme.textTertiary)
-                                }
-                            }
-                        }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14)
-                                .fill(ModernTheme.bgCard)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .stroke(ModernTheme.borderLight, lineWidth: 1)
-                        )
-                        .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 2)
-                        .padding(.horizontal, 16)
-
-                        // ── Continue Learning Card ───────────────────────────
-                        if let next = vm.nextUncompletedLesson() {
-                            ContinueLearningCard(lesson: next.lesson, course: next.course, vm: vm)
-                                .padding(.horizontal, 16)
-                        }
-
-                        // ── Quick Actions ──────────────────────────────────────
-                        HStack(spacing: 10) {
-                            Button {
-                                if let random = vm.randomUncompletedLesson() {
-                                    vm.navigateToLesson(random.lesson, in: random.course)
-                                }
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: "dice.fill")
-                                        .font(.system(size: 18, weight: .semibold))
-                                    Text("ランダム")
-                                        .font(ModernFont.labelSmall)
-                                }
-                                .foregroundColor(ModernTheme.primary)
-                                .frame(maxWidth: .infinity)
-                                .padding(12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(ModernTheme.primarySoft.opacity(0.4))
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("ランダムレッスンを開始")
-                            .accessibilityHint("コース選択を飛ばして、ランダムなレッスンをすぐに開始します")
-
-                            Button {
-                                vm.navigateToCommandDictionary()
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: "book.circle.fill")
-                                        .font(.system(size: 18, weight: .semibold))
-                                    Text("辞典")
-                                        .font(ModernFont.labelSmall)
-                                }
-                                .foregroundColor(ModernTheme.secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(ModernTheme.secondarySoft.opacity(0.4))
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Linuxコマンド辞典")
-                            .accessibilityHint("Linux コマンドを検索して詳細情報を確認できます")
-                        }
-                        .padding(.horizontal, 16)
-
-                        // ── Courses ──────────────────────────────────────────
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("コース一覧")
-                                    .font(ModernFont.headlineSmall)
-                                    .foregroundColor(ModernTheme.textPrimary)
-                                Spacer()
-                                Text("\(vm.courses.count)コース")
-                                    .font(ModernFont.labelSmall)
-                                    .foregroundColor(ModernTheme.textTertiary)
-                            }
-                            .padding(.horizontal, 16)
-
-                            LazyVStack(spacing: 10) {
-                                ForEach(vm.courses) { course in
-                                    CourseCard(course: course, vm: vm)
-                                        .onTapGesture { vm.navigateToCourse(course) }
-                                }
-                            }
-                        }
-
-                        Spacer(minLength: 16)
-                    }
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    identity
+                    nextLesson
+                    progressSummary
+                    toolkit
+                    courseList
                 }
+                .frame(maxWidth: 680)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ModernTheme.bgPrimary)
+            AdBannerView()
+        }
+        .background(ModernTheme.bgPrimary.ignoresSafeArea())
+        .navigationBarBackButtonHidden(true)
+    }
 
-                // ── Fixed Bottom Ad Banner ───────────────────────────────────
-                AdBannerView()
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 10) {
+                Image(systemName: "terminal.fill")
+                    .font(.system(.title2, design: .monospaced).weight(.bold))
+                    .foregroundColor(ModernTheme.primary)
+                    .accessibilityHidden(true)
+                Text("LinaTeX")
+                    .font(.system(.largeTitle, design: .monospaced).weight(.heavy))
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            Text("Linuxを、手を動かしながら学ぶ。")
+                .font(.subheadline)
+                .foregroundColor(ModernTheme.textSecondary)
+        }
+    }
+
+    private var nextLesson: some View {
+        Group {
+            if let next = vm.nextUncompletedLesson() {
+                ContinueLearningCard(lesson: next.lesson, course: next.course, vm: vm)
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("学習の記録", systemImage: "checkmark.seal")
+                        .font(.headline)
+                        .foregroundColor(ModernTheme.primary)
+                    Text("コース一覧から復習したいレッスンを選びましょう。")
+                        .font(.body)
+                        .foregroundColor(ModernTheme.textPrimary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modernCard()
             }
         }
-        .navigationBarBackButtonHidden(true)
+    }
+
+    private var progressSummary: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("学習の進捗")
+                    .font(.headline)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("\(Int(totalProgress * 100))%")
+                    .font(.title2.monospacedDigit().weight(.bold))
+                    .foregroundColor(ModernTheme.primary)
+            }
+            ProgressBarView(progress: totalProgress, height: 6)
+            Text("\(totalCompleted) / \(totalLessons) レッスン完了")
+                .font(.subheadline)
+                .foregroundColor(ModernTheme.textSecondary)
+            if vm.legacyCompletionCount > 0 {
+                Text("以前の学習記録 \(vm.legacyCompletionCount)件は保持しています。旧版のIDのため単元への対応ができません。")
+                    .font(.caption)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider().overlay(ModernTheme.borderLight)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 14) {
+                    streakStat
+                    todayStat
+                    xpStat
+                    accuracyStat
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 16) {
+                    streakStat
+                    todayStat
+                    xpStat
+                    accuracyStat
+                }
+            }
+        }
+        .modernCard(padding: 18, cornerRadius: 16)
+    }
+
+    private var streakStat: some View {
+        stat(label: "継続", value: "\(vm.streak)日", icon: "flame")
+    }
+
+    private var todayStat: some View {
+        stat(label: "本日", value: "\(vm.todayLessonsCompleted)問・\(vm.todayEstimatedMinutes)分", icon: "calendar")
+    }
+
+    private var xpStat: some View {
+        stat(label: "獲得ポイント", value: "\(vm.totalXP) XP", icon: "star")
+    }
+
+    private var accuracyStat: some View {
+        let value = vm.totalLessonAttempts > 0
+            ? "\(Int(Double(vm.correctAnswers) / Double(vm.totalLessonAttempts) * 100))%"
+            : "—"
+        return stat(label: "正解率", value: value, icon: "target")
+    }
+
+    private func stat(label: String, value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(label, systemImage: icon)
+                .font(.caption)
+                .foregroundColor(ModernTheme.textSecondary)
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var toolkit: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("学習ツール")
+                .font(.headline)
+                .foregroundColor(ModernTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+                Button { vm.navigateToCommandDictionary() } label: {
+                    toolTile("コマンド辞典", icon: "book")
+                }
+                Button {
+                    if let random = vm.randomUncompletedLesson() {
+                        vm.navigateToLesson(random.lesson, in: random.course)
+                    }
+                } label: {
+                    toolTile("ランダム", icon: "shuffle")
+                }
+                .disabled(vm.nextUncompletedLesson() == nil)
+                NavigationLink(destination: AchievementsView(vm: vm)) {
+                    toolTile("アチーブメント", icon: "trophy")
+                }
+                NavigationLink(destination: StatisticsView(vm: vm)) {
+                    toolTile("統計情報", icon: "chart.bar")
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func toolTile(_ title: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .foregroundColor(ModernTheme.primary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(ModernTheme.textPrimary)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 48)
+        .padding(.horizontal, 12)
+        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ModernTheme.border, lineWidth: 1))
+        .contentShape(Rectangle())
+    }
+
+    private var courseList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("コース一覧")
+                    .font(.title3.weight(.bold))
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("\(vm.courses.count)コース")
+                    .font(.caption)
+                    .foregroundColor(ModernTheme.textSecondary)
+            }
+            LazyVStack(spacing: 10) {
+                ForEach(vm.courses) { course in
+                    Button { vm.navigateToCourse(course) } label: {
+                        CourseCard(course: course, vm: vm)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 
-// MARK: - Continue Learning Card
+// MARK: - Primary lesson entry
 
 private struct ContinueLearningCard: View {
     let lesson: Lesson
@@ -295,46 +229,47 @@ private struct ContinueLearningCard: View {
 
     var body: some View {
         Button { vm.navigateToLesson(lesson, in: course) } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(course.level.modernSoft)
-                        .frame(width: 44, height: 44)
-                    Text(lesson.emoji)
-                        .font(.system(size: 22))
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Label("NEXT LESSON", systemImage: "terminal")
+                        .font(.system(.caption, design: .monospaced).weight(.semibold))
+                        .foregroundColor(ModernTheme.terminalMint)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 4) {
+                        Circle().fill(ModernTheme.terminalMint).frame(width: 5, height: 5)
+                        Circle().fill(ModernTheme.terminalSecondary.opacity(0.55)).frame(width: 5, height: 5)
+                        Circle().fill(ModernTheme.terminalSecondary.opacity(0.3)).frame(width: 5, height: 5)
+                    }
+                    .accessibilityHidden(true)
                 }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("続きから始める")
-                        .font(ModernFont.captionSmall)
-                        .foregroundColor(course.level.modernColor)
-                    Text(lesson.title)
-                        .font(ModernFont.bodyEmphasizedSmall)
-                        .foregroundColor(ModernTheme.textPrimary)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(course.title)
-                        .font(ModernFont.captionSmall)
-                        .foregroundColor(ModernTheme.textTertiary)
+                        .font(.subheadline)
+                        .foregroundColor(ModernTheme.terminalSecondary)
+                    Text(lesson.title)
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Spacer()
-
-                Image(systemName: "play.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundColor(course.level.modernColor)
+                HStack(spacing: 8) {
+                    Text(vm.completedLessons.isEmpty ? "学習を始める" : "続きから学ぶ")
+                        .font(.body.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                }
+                .foregroundColor(ModernTheme.terminalInk)
+                .padding(14)
+                .frame(minHeight: 48)
+                .background(ModernTheme.terminalMint, in: RoundedRectangle(cornerRadius: 10))
             }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(ModernTheme.bgCard)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(course.level.modernColor.opacity(0.25), lineWidth: 1)
-            )
-            .shadow(color: course.level.modernColor.opacity(0.08), radius: 8, x: 0, y: 2)
+            .padding(20)
+            .background(ModernTheme.terminalInk, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(ModernTheme.terminalMint.opacity(0.25), lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("レッスンを開きます")
     }
 }
 
@@ -346,16 +281,22 @@ struct ProgressBarView: View {
     var track: Color = ModernTheme.bgSubtle
     var height: CGFloat = 8
 
+    private var fraction: Double {
+        guard progress.isFinite else { return 0 }
+        return max(0, min(1, progress))
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
                 Capsule()
                     .fill(tint)
-                    .frame(width: max(0, geo.size.width * progress))
+                    .frame(width: max(0, geo.size.width * fraction))
             }
         }
         .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 
@@ -365,7 +306,10 @@ struct CourseCard: View {
     let course: Course
     @ObservedObject var vm: AppViewModel
 
-    var progress: Double { vm.progressInCourse(course) }
+    var progress: Double {
+        let value = vm.progressInCourse(course)
+        return value.isFinite ? max(0, min(1, value)) : 0
+    }
     var completedLessons: Int {
         course.chapters.reduce(0) { total, chapter in
             total + chapter.lessons.filter { vm.isLessonCompleted($0) }.count
@@ -374,88 +318,52 @@ struct CourseCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(course.level.modernGradient)
-                        .frame(width: 48, height: 48)
-                    Text(course.emoji)
-                        .font(.system(size: 24))
-                }
-                .shadow(color: course.level.modernColor.opacity(0.2), radius: 6, x: 0, y: 2)
-
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: course.level.modernSymbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundColor(ModernTheme.primary)
+                    .frame(width: 44, height: 44)
+                    .background(ModernTheme.primarySoft, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(course.level.japanese)
-                        .modernPill(color: course.level.modernColor)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(ModernTheme.primary)
                     Text(course.title)
-                        .font(ModernFont.headlineSmall)
+                        .font(.headline)
                         .foregroundColor(ModernTheme.textPrimary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(course.subtitle)
-                        .font(ModernFont.captionSmall)
+                        .font(.subheadline)
                         .foregroundColor(ModernTheme.textSecondary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
                 Spacer(minLength: 0)
-
-                // Completion checkmark
-                if progress >= 1.0 {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(ModernTheme.success)
-                        .font(.system(size: 20))
+                Image(systemName: progress >= 1 ? "checkmark.circle.fill" : "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(progress >= 1 ? ModernTheme.success : ModernTheme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            ProgressBarView(progress: progress, height: 5)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("\(completedLessons) / \(course.totalLessons) レッスン")
+                    Spacer(minLength: 0)
+                    Text("\(course.estimatedMinutes)分")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(completedLessons) / \(course.totalLessons) レッスン")
+                    Text("\(course.estimatedMinutes)分")
                 }
             }
-
-            HStack(spacing: 12) {
-                Label {
-                    Text("\(course.totalLessons)").font(ModernFont.labelSmall)
-                } icon: {
-                    Image(systemName: "book.closed.fill").font(.system(size: 11))
-                }
-                .foregroundColor(ModernTheme.textTertiary)
-
-                Label {
-                    Text("\(course.estimatedMinutes)分").font(ModernFont.labelSmall)
-                } icon: {
-                    Image(systemName: "clock.fill").font(.system(size: 11))
-                }
-                .foregroundColor(ModernTheme.textTertiary)
-
-                Spacer()
-
-                if progress > 0 {
-                    Text("\(Int(progress * 100))%")
-                        .font(ModernFont.labelMedium)
-                        .foregroundColor(course.level.modernColor)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressBarView(
-                    progress: progress,
-                    tint: course.level.modernColor,
-                    track: ModernTheme.bgSubtle,
-                    height: 6
-                )
-                if progress > 0 {
-                    Text("\(completedLessons) / \(course.totalLessons) 完了")
-                        .font(ModernFont.captionSmall)
-                        .foregroundColor(ModernTheme.textTertiary)
-                }
-            }
+            .font(.caption.monospacedDigit())
+            .foregroundColor(ModernTheme.textSecondary)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(ModernTheme.bgCard)
-                .overlay(RoundedRectangle(cornerRadius: 14).fill(ModernTheme.accentGradient))
-        )
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(ModernTheme.border, lineWidth: 0.5))
-        .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 2)
-        .padding(.horizontal, 16)
-        .accessibilityLabel("\(course.title) - \(course.level.japanese)コース")
-        .accessibilityValue("\(completedLessons)個のレッスン完了、進捗\(Int(progress * 100))%")
-        .accessibilityHint("タップでコースの詳細を表示します")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modernCard(padding: 16, cornerRadius: 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(course.title)、\(course.level.japanese)")
+        .accessibilityValue("\(completedLessons)個完了、全\(course.totalLessons)レッスン、進捗\(Int(progress * 100))%")
+        .accessibilityHint("コースの詳細を表示します")
     }
 }

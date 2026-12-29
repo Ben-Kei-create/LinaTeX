@@ -2,18 +2,30 @@ import SwiftUI
 import UIKit
 import GoogleMobileAds
 
+// Use only test ads in development; keep the existing production ID for signed device releases.
+#if DEBUG
+private let adUnitID = "ca-app-pub-3940256099942544/2435281174"
+#else
 private let adUnitID = "ca-app-pub-4859622277330192/4330175551"
+#endif
 
 struct AdBannerView: View {
     var body: some View {
         VStack(spacing: 0) {
-            Divider()
-                .background(Color(hex: 0xE2E8F0))
-
+            Divider().overlay(ModernTheme.border)
+            #if targetEnvironment(simulator)
+            // Never request live ads from simulator/test hosts.
+            Text("広告プレビュー")
+                .font(.caption)
+                .foregroundStyle(ModernTheme.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(ModernTheme.bgCard)
+            #else
             RealAdBannerView()
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background(Color(hex: 0xF8FAFC).opacity(0.8))
+                .background(ModernTheme.bgCard)
+            #endif
         }
     }
 }

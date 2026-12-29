@@ -1,4 +1,6 @@
+import Foundation
 import SwiftUI
+import CryptoKit
 
 // MARK: - Top-Level Models
 
@@ -66,19 +68,32 @@ struct Chapter: Identifiable, Hashable, Equatable {
 }
 
 struct Lesson: Identifiable, Hashable, Equatable {
-    let id = UUID()
+    // Persist a deterministic identity across launches. When renaming a lesson,
+    // pass its previous title as stableKey so saved learning history stays linked.
+    let id: UUID
     let title: String
     let emoji: String
     let estimatedMinutes: Int
     let content: LessonContent
     let difficulty: Int // 1-5 scale (default: 2)
 
-    init(title: String, emoji: String, estimatedMinutes: Int, content: LessonContent, difficulty: Int = 2) {
+    init(title: String, emoji: String, estimatedMinutes: Int, content: LessonContent, difficulty: Int = 2, stableKey: String? = nil) {
+        self.id = Self.stableID(for: stableKey ?? title)
         self.title = title
         self.emoji = emoji
         self.estimatedMinutes = estimatedMinutes
         self.content = content
         self.difficulty = difficulty
+    }
+
+    static func stableID(for key: String) -> UUID {
+        let namespace = "linatex.lesson.v1:"
+        var bytes = Array(SHA256.hash(data: Data((namespace + key.precomposedStringWithCanonicalMapping).utf8)).prefix(16))
+        // RFC 9562 custom (v8) UUID using the SHA-256-derived bytes.
+        bytes[6] = (bytes[6] & 0x0f) | 0x80
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
     static func == (lhs: Lesson, rhs: Lesson) -> Bool { lhs.id == rhs.id }

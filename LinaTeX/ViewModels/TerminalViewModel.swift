@@ -22,13 +22,16 @@ enum LessonState {
 // MARK: - App ViewModel
 
 class AppViewModel: ObservableObject {
-    private let store = ProgressStore.shared
+    private let store: ProgressStore
 
     @Published var navigationPath: [AppScreen] = []
 
     // Dictionary search query (for error context)
     @Published var dictionarySearchQuery: String = ""
     @Published var completedLessons: Set<UUID> = []
+    /// Older app versions generated random IDs each launch. The original entries
+    /// remain in storage, but cannot truthfully be assigned to a current lesson.
+    @Published private(set) var legacyCompletionCount = 0
     @Published var totalXP: Int = 0
     @Published var streak: Int = 0
     @Published var totalLessonAttempts: Int = 0
@@ -60,14 +63,23 @@ class AppViewModel: ObservableObject {
         totalLessonAttempts > 0 ? Double(correctAnswers) / Double(totalLessonAttempts) * 100 : 0
     }
 
+    private var curriculumLessons: [Lesson] { courses.flatMap(\.chapters).flatMap(\.lessons) }
+
     var estimatedLearningTime: Int {
-        completedLessons.count * 10
+        curriculumLessons.filter { completedLessons.contains($0.id) }
+            .reduce(0) { $0 + $1.estimatedMinutes }
     }
 
     // MARK: - Init
 
-    init() {
-        completedLessons = Set(store.completedLessonIDs.compactMap { UUID(uuidString: $0) })
+    init(store: ProgressStore = .shared) {
+        self.store = store
+        let known = Set(curriculumLessons.map(\.id))
+        let storedIDs = Set(store.completedLessonIDs.compactMap { UUID(uuidString: $0) })
+        completedLessons = storedIDs.intersection(known)
+        legacyCompletionCount = store.completedLessonIDs.count - completedLessons.count
+        // Do not overwrite completedLessonIDs here. Keep all legacy history,
+        // accumulated XP, streak and earned achievements intact.
         totalXP = store.totalXP
         streak = store.streak
         totalLessonAttempts = store.totalLessonAttempts
@@ -360,8 +372,9 @@ class AppViewModel: ObservableObject {
     }
 
     func totalProgress() -> Double {
-        let totalLessons = courses.reduce(0) { $0 + $1.totalLessons }
-        return totalLessons > 0 ? Double(completedLessons.count) / Double(totalLessons) : 0
+        let lessons = curriculumLessons
+        let completed = lessons.filter { completedLessons.contains($0.id) }.count
+        return lessons.isEmpty ? 0 : Double(completed) / Double(lessons.count)
     }
 
     func addXP(_ amount: Int) {

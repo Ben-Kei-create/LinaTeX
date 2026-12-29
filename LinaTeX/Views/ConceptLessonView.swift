@@ -87,19 +87,26 @@ struct CodeBlock: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("$")
-                .font(ModernFont.codeMedium)
-                .foregroundColor(accent)
-            Text(text)
-                .font(ModernFont.codeMedium)
-                .foregroundColor(ModernTheme.codeText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
+            Label("COMMAND / EXAMPLE", systemImage: "terminal")
+                .font(.caption2.monospaced().weight(.medium))
+                .foregroundStyle(ModernTheme.terminalSecondary)
+                .accessibilityHidden(true)
+            ScrollView(.horizontal) {
+                Text(verbatim: text)
+                    .font(ModernFont.codeMedium)
+                    .foregroundStyle(ModernTheme.codeText)
+                    .textSelection(.enabled)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(ModernTheme.codeBg)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.codeBg, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ModernTheme.terminalMint.opacity(0.18), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("コマンドの例")
     }
 }

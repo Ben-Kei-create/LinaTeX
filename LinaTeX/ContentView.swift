@@ -33,9 +33,13 @@ struct LessonView: View {
     let course: Course
     @ObservedObject var vm: AppViewModel
     @State private var selectedTab: LessonTab = .learning
-    @State private var isReviewMode = false
+    @State private var dialogueProgress = LessonDialogueProgress()
 
-    // Concept-only lessons have no interactive "Problem" step — show one scrollable page.
+    private var canPractice: Bool {
+        dialogueProgress.finished || vm.isLessonCompleted(lesson) || vm.isReviewMode
+    }
+
+    // Concept-only lessons have no terminal exercise; completion requires the guide.
     private var isConceptOnly: Bool {
         if case .concept = lesson.content { return true }
         return false
@@ -56,6 +60,7 @@ struct LessonView: View {
                                 .font(ModernFont.labelMedium)
                         }
                         .foregroundColor(course.level.modernColor)
+                        .frame(minHeight: 44)
                     }
                     Spacer()
                     if vm.isReviewMode {
@@ -81,92 +86,104 @@ struct LessonView: View {
                 .overlay(Rectangle().fill(ModernTheme.border).frame(height: 0.5), alignment: .bottom)
 
                 // ── Content ─────────────────────────────────────────────────
-                ScrollView {
-                    VStack(spacing: 14) {
-                        // Lesson header card
-                        HStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(course.level.modernSoft)
-                                    .frame(width: 44, height: 44)
-                                Text(lesson.emoji)
-                                    .font(.system(size: 24))
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(lesson.title)
-                                    .font(ModernFont.headlineSmall)
-                                    .foregroundColor(ModernTheme.textPrimary)
-                                HStack(spacing: 6) {
-                                    HStack(spacing: 2) {
-                                        Image(systemName: "clock.fill").font(.system(size: 9))
-                                        Text("\(lesson.estimatedMinutes)分").font(ModernFont.labelSmall)
-                                    }
-                                    .foregroundColor(ModernTheme.textTertiary)
-                                    Text(lesson.content.typeLabel)
-                                        .modernPill(color: course.level.modernColor)
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            // Lesson header card
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(course.level.modernSoft)
+                                        .frame(width: 44, height: 44)
+                                    Text(lesson.emoji)
+                                        .font(.system(size: 24))
                                 }
-                            }
-                            Spacer()
-                        }
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(ModernTheme.bgCard))
-                        .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 1)
-                        .padding(.horizontal, 16)
-
-                        if isConceptOnly {
-                            // Concept lessons: single scroll page, no Learning/Problem split
-                            LessonLearningTabView(lesson: lesson, course: course)
-
-                            if !vm.isLessonCompleted(lesson) {
-                                PrimaryActionButton(
-                                    title: "学習完了にする",
-                                    icon: "book.closed.fill",
-                                    style: .success,
-                                    color: ModernTheme.success
-                                ) {
-                                    let impact = UINotificationFeedbackGenerator()
-                                    impact.notificationOccurred(.success)
-                                    vm.completeLesson(lesson)
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                        vm.goBack()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(lesson.title)
+                                        .font(ModernFont.headlineSmall)
+                                        .foregroundColor(ModernTheme.textPrimary)
+                                    HStack(spacing: 6) {
+                                        HStack(spacing: 2) {
+                                            Image(systemName: "clock.fill").font(.system(size: 9))
+                                            Text("\(lesson.estimatedMinutes)分").font(ModernFont.labelSmall)
+                                        }
+                                        .foregroundColor(ModernTheme.textTertiary)
+                                        Text(lesson.content.typeLabel)
+                                            .modernPill(color: course.level.modernColor)
                                     }
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 8)
+                                Spacer()
                             }
-
-                        } else {
-                            // Quest / Scenario / Quiz: Learning ↔ Problem tabs
-                            LessonFlowIndicator(
-                                currentTab: selectedTab,
-                                isCompleted: vm.isLessonCompleted(lesson),
-                                color: course.level.modernColor
-                            )
+                            .padding(12)
+                            .background(RoundedRectangle(cornerRadius: 14).fill(ModernTheme.bgCard))
+                            .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 1)
                             .padding(.horizontal, 16)
+                            .id("lessonTop")
 
-                            Group {
-                                if selectedTab == .learning {
-                                    LessonLearningTabView(lesson: lesson, course: course)
-                                        .onAppear { vm.resetLesson() }
-                                } else {
-                                    switch lesson.content {
-                                    case .concept(let concept):
-                                        ConceptLessonView(concept: concept, course: course)
-                                    case .quest(let quest):
-                                        QuestLessonView(quest: quest, course: course, vm: vm, lesson: lesson)
-                                    case .scenario(let scenario):
-                                        ScenarioLessonView(scenario: scenario, course: course, vm: vm, lesson: lesson)
-                                    case .quiz(let quiz):
-                                        QuizLessonView(quiz: quiz, course: course, vm: vm, lesson: lesson)
+                            if isConceptOnly {
+                                // Concept lessons: single scroll page, no Learning/Problem split
+                                LessonLearningTabView(lesson: lesson, course: course, progress: $dialogueProgress) {
+                                    selectedTab = .problem
+                                }
+
+                                if dialogueProgress.finished && !vm.isLessonCompleted(lesson) {
+                                    PrimaryActionButton(
+                                        title: "学習完了にする",
+                                        icon: "book.closed.fill",
+                                        style: .success,
+                                        color: ModernTheme.success
+                                    ) {
+                                        let impact = UINotificationFeedbackGenerator()
+                                        impact.notificationOccurred(.success)
+                                        vm.completeLesson(lesson)
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                            vm.goBack()
+                                        }
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 8)
+                                }
+
+                            } else {
+                                // Quest / Scenario / Quiz: Learning ↔ Problem tabs
+                                LessonFlowIndicator(
+                                    currentTab: selectedTab,
+                                    isCompleted: vm.isLessonCompleted(lesson),
+                                    color: course.level.modernColor,
+                                    guideFinished: dialogueProgress.finished
+                                )
+                                .padding(.horizontal, 16)
+
+                                Group {
+                                    if selectedTab == .learning {
+                                        LessonLearningTabView(lesson: lesson, course: course, progress: $dialogueProgress) {
+                                            selectedTab = .problem
+                                        }
+                                            .onAppear { vm.resetLesson() }
+                                    } else {
+                                        switch lesson.content {
+                                        case .concept(let concept):
+                                            ConceptLessonView(concept: concept, course: course)
+                                        case .quest(let quest):
+                                            QuestLessonView(quest: quest, course: course, vm: vm, lesson: lesson)
+                                        case .scenario(let scenario):
+                                            ScenarioLessonView(scenario: scenario, course: course, vm: vm, lesson: lesson)
+                                        case .quiz(let quiz):
+                                            QuizLessonView(quiz: quiz, course: course, vm: vm, lesson: lesson)
+                                        }
                                     }
                                 }
-                            }
-                            .onChange(of: selectedTab) { _ in
-                                vm.resetLesson()
+                                .onChange(of: selectedTab) { _ in
+                                    vm.resetLesson()
+                                }
                             }
                         }
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: 680)
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.vertical, 12)
+                    .onChange(of: dialogueProgress.index) { _ in scroll.scrollTo("lessonTop", anchor: .top) }
+                    .onChange(of: selectedTab) { _ in scroll.scrollTo("lessonTop", anchor: .top) }
                 }
 
                 // ── Footer ──────────────────────────────────────────────────
@@ -174,25 +191,36 @@ struct LessonView: View {
                     if !isConceptOnly {
                         HStack(spacing: 8) {
                             TabSelectorButton(
-                                icon: "book.fill", label: "学習",
+                                icon: "bubble.left.and.bubble.right.fill", label: "ガイド",
                                 isSelected: selectedTab == .learning,
                                 color: course.level.modernColor
                             ) {
                                 withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .learning }
                             }
                             TabSelectorButton(
-                                icon: "target", label: "問題",
+                                icon: "terminal", label: "実践",
                                 isSelected: selectedTab == .problem,
                                 color: course.level.modernColor
                             ) {
+                                guard canPractice else { return }
                                 withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .problem }
                             }
+                            .disabled(!canPractice)
+                            .opacity(canPractice ? 1 : 0.52)
+                            .accessibilityHint(canPractice ? "実践に進みます" : "先にガイドを終えると実践に進めます")
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                         .padding(.bottom, 6)
                         .background(ModernTheme.bgCard.opacity(0.85))
                         .overlay(Rectangle().fill(ModernTheme.border).frame(height: 1), alignment: .top)
+                        if !canPractice {
+                            Text("ガイドで考え方を整理すると実践が開きます")
+                                .font(.caption)
+                                .foregroundStyle(ModernTheme.textSecondary)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 6)
+                        }
                     }
 
                     AdBannerView()
@@ -200,7 +228,16 @@ struct LessonView: View {
             }
         }
         .navigationBarBackButtonHidden(true)
-        .onAppear { vm.resetLesson() }
+        .onAppear {
+            vm.resetLesson()
+            let turns = LessonDialogue.turns(for: lesson)
+            if let saved = ProgressStore.shared.guideProgress(for: lesson.id), saved.isValid(for: turns) {
+                dialogueProgress = saved
+            }
+        }
+        .onChange(of: dialogueProgress) { _, value in
+            ProgressStore.shared.saveGuideProgress(value, for: lesson.id)
+        }
         .onDisappear { vm.isReviewMode = false }
     }
 }

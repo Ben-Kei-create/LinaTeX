@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AchievementsView: View {
     @ObservedObject var vm: AppViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var unlockedBadges: [Achievement] {
         vm.getUnlockedBadges()
@@ -58,14 +59,10 @@ struct AchievementsView: View {
                     .background(
                         RoundedRectangle(cornerRadius: 20)
                             .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: 0xF59E0B), Color(hex: 0xEF4444)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
+                                ModernTheme.heroGradient
                             )
                     )
-                    .shadow(color: Color(hex: 0xF59E0B).opacity(0.25), radius: 16, x: 0, y: 6)
+                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(ModernTheme.terminalMint.opacity(0.25), lineWidth: 1))
                     .padding(.horizontal, 20)
 
                     // Unlocked
@@ -80,11 +77,8 @@ struct AchievementsView: View {
                             }
                             .padding(.horizontal, 20)
 
-                            LazyVGrid(columns: [
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12),
-                            ], spacing: 12) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                                      count: dynamicTypeSize.isAccessibilitySize ? 1 : 3), spacing: 12) {
                                 ForEach(unlockedBadges, id: \.id) { badge in
                                     AchievementBadgeView(achievement: badge, unlocked: true)
                                 }
@@ -105,11 +99,8 @@ struct AchievementsView: View {
                             }
                             .padding(.horizontal, 20)
 
-                            LazyVGrid(columns: [
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12),
-                            ], spacing: 12) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                                      count: dynamicTypeSize.isAccessibilitySize ? 1 : 3), spacing: 12) {
                                 ForEach(lockedBadges, id: \.id) { badge in
                                     AchievementBadgeView(achievement: badge, unlocked: false)
                                 }

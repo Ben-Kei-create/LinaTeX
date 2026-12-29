@@ -6,7 +6,10 @@ struct CourseDetailView: View {
     let course: Course
     @ObservedObject var vm: AppViewModel
 
-    var progress: Double { vm.progressInCourse(course) }
+    var progress: Double {
+        let value = vm.progressInCourse(course)
+        return value.isFinite ? max(0, min(1, value)) : 0
+    }
 
     var body: some View {
         ZStack {
@@ -23,16 +26,18 @@ struct CourseDetailView: View {
                                 .font(ModernFont.bodyEmphasizedSmall)
                         }
                         .foregroundColor(course.level.modernColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("コース一覧に戻る")
                     Spacer()
                     Text(course.level.japanese)
-                        .modernPill(color: course.level.modernColor)
-                    Spacer()
-                    Color.clear.frame(width: 56, height: 1)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(course.level.modernColor)
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 14)
-                .background(ModernTheme.bgCard.opacity(0.7))
+                .padding(.vertical, 6)
+                .background(ModernTheme.bgCard)
                 .overlay(
                     Rectangle()
                         .fill(ModernTheme.border)
@@ -44,23 +49,24 @@ struct CourseDetailView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         // Course Hero
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .fill(course.level.modernGradient)
-                                        .frame(width: 64, height: 64)
-                                    Text(course.emoji)
-                                        .font(.system(size: 34))
-                                }
-                                .shadow(color: course.level.modernColor.opacity(0.3), radius: 10, x: 0, y: 4)
+                            HStack(alignment: .top, spacing: 14) {
+                                Image(systemName: course.level.modernSymbol)
+                                    .font(.title2.weight(.semibold))
+                                    .foregroundColor(ModernTheme.primary)
+                                    .frame(width: 56, height: 56)
+                                    .background(ModernTheme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
+                                    .accessibilityHidden(true)
 
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: 6) {
                                     Text(course.title)
-                                        .font(ModernFont.headlineLarge)
+                                        .font(ModernFont.displayMedium)
                                         .foregroundColor(ModernTheme.textPrimary)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Text(course.subtitle)
-                                        .font(ModernFont.bodySmall)
+                                        .font(ModernFont.bodyMedium)
                                         .foregroundColor(ModernTheme.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
 
@@ -70,10 +76,15 @@ struct CourseDetailView: View {
                                 .lineSpacing(4)
 
                             // Stats
-                            HStack(spacing: 20) {
-                                StatBadge(icon: "book.closed.fill", text: "\(course.totalLessons) レッスン", color: course.level.modernColor)
-                                StatBadge(icon: "clock.fill", text: "\(course.estimatedMinutes)分", color: course.level.modernColor)
-                                Spacer()
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 16) {
+                                    StatBadge(icon: "book.closed", text: "\(course.totalLessons) レッスン", color: course.level.modernColor)
+                                    StatBadge(icon: "clock", text: "\(course.estimatedMinutes)分", color: course.level.modernColor)
+                                }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    StatBadge(icon: "book.closed", text: "\(course.totalLessons) レッスン", color: course.level.modernColor)
+                                    StatBadge(icon: "clock", text: "\(course.estimatedMinutes)分", color: course.level.modernColor)
+                                }
                             }
 
                             // Progress
@@ -94,16 +105,16 @@ struct CourseDetailView: View {
                                 )
                             }
                         }
-                        .padding(20)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18)
-                                .fill(ModernTheme.bgCard)
-                        )
-                        .shadow(color: ModernTheme.shadowColor, radius: 10, x: 0, y: 3)
+                        .modernCard(padding: 20, cornerRadius: 16)
                         .padding(.horizontal, 20)
                         .padding(.top, 16)
 
                         // Chapters
+                        Text("カリキュラム")
+                            .font(.title3.weight(.bold))
+                            .foregroundColor(ModernTheme.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, 20)
                         ForEach(course.chapters) { chapter in
                             ChapterSection(chapter: chapter, course: course, vm: vm)
                                 .padding(.horizontal, 20)
@@ -111,6 +122,8 @@ struct CourseDetailView: View {
 
                         Spacer(minLength: 24)
                     }
+                    .frame(maxWidth: 680)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -162,12 +175,13 @@ struct ChapterSection: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(chapter.title)
-                        .font(ModernFont.headlineSmall)
+                        .font(.headline)
                         .foregroundColor(ModernTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
                     Text(chapter.summary)
                         .font(ModernFont.bodySmall)
                         .foregroundColor(ModernTheme.textSecondary)
-                        .lineLimit(2)
+                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if completedCount == chapter.lessons.count && chapter.lessons.count > 0 {
@@ -187,12 +201,7 @@ struct ChapterSection: View {
                 }
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(ModernTheme.bgCard)
-        )
-        .shadow(color: ModernTheme.shadowColor, radius: 8, x: 0, y: 2)
+        .modernCard(padding: 16, cornerRadius: 16)
     }
 }
 
@@ -230,7 +239,7 @@ struct LessonRow: View {
                                 .frame(width: 22, height: 22)
                             Image(systemName: "checkmark")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(ModernTheme.onAccent)
                         }
                         .offset(x: 4, y: 4)
                     }
@@ -240,7 +249,7 @@ struct LessonRow: View {
                     HStack(spacing: 8) {
                         Text(lesson.title)
                             .font(ModernFont.bodyEmphasizedSmall)
-                            .foregroundColor(isCompleted ? ModernTheme.textTertiary : ModernTheme.textPrimary)
+                            .foregroundColor(ModernTheme.textPrimary)
                             .multilineTextAlignment(.leading)
 
                         if isCompleted {
@@ -254,31 +263,20 @@ struct LessonRow: View {
                         }
                     }
 
-                    HStack(spacing: 10) {
-                        HStack(spacing: 4) {
-                            Image(systemName: lesson.content.typeIcon)
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(lesson.content.typeLabel)
-                                .font(ModernFont.labelSmall)
-                        }
-                        .foregroundColor(course.level.modernColor)
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.system(size: 10))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            Label(lesson.content.typeLabel, systemImage: lesson.content.typeIcon)
                             Text("\(lesson.estimatedMinutes)分")
-                                .font(ModernFont.labelSmall)
+                            Text("難易度 \(lesson.difficulty)/5")
                         }
-                        .foregroundColor(ModernTheme.textTertiary)
-
-                        HStack(spacing: 2) {
-                            ForEach(1...5, id: \.self) { star in
-                                Image(systemName: star <= lesson.difficulty ? "star.fill" : "star")
-                                    .font(.system(size: 8))
-                                    .foregroundColor(ModernTheme.warning)
-                            }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(lesson.content.typeLabel, systemImage: lesson.content.typeIcon)
+                            Text("\(lesson.estimatedMinutes)分・難易度 \(lesson.difficulty)/5")
                         }
                     }
+                    .font(.caption)
+                    .foregroundColor(ModernTheme.textSecondary)
+
                 }
 
                 Spacer()
@@ -293,7 +291,13 @@ struct LessonRow: View {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(isCompleted ? ModernTheme.successSoft.opacity(0.3) : ModernTheme.bgSubtle.opacity(0.6))
             )
-            .opacity(isCompleted ? 0.85 : 1)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ModernTheme.borderLight, lineWidth: 1))
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(lesson.title)
+            .accessibilityValue(isCompleted ? "完了、復習できます" : "\(lesson.content.typeLabel)、\(lesson.estimatedMinutes)分、難易度\(lesson.difficulty)/5")
+            .accessibilityHint("レッスンを開きます")
         }
         .buttonStyle(.plain)
     }

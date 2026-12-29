@@ -1,201 +1,132 @@
 import SwiftUI
+import UIKit
 
-// MARK: - Modern Light Theme (Tailwind-inspired)
+// MARK: - LinaTeX Design System
 
+/// Neutral adaptive surfaces and a single terminal-inspired green.
+/// Use onAccent with a filled primary/status surface; code blocks stay ink
+/// colored in both appearances so syntax highlighting remains legible.
 struct ModernTheme {
-    // MARK: - Background Colors
-    static let bgPrimary = Color(hex: 0xF8FAFC)        // slate-50
-    static let bgCard = Color.white
-    static let bgSubtle = Color(hex: 0xF1F5F9)         // slate-100
-    static let bgElevated = Color.white
+    private static func adaptive(_ light: UInt32, _ dark: UInt32, alpha: CGFloat = 1) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((hex >> 16) & 255) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255,
+                blue: CGFloat(hex & 255) / 255,
+                alpha: alpha
+            )
+        })
+    }
 
-    // MARK: - Text Colors
-    static let textPrimary = Color(hex: 0x0F172A)      // slate-900
-    static let textSecondary = Color(hex: 0x475569)    // slate-600
-    static let textTertiary = Color(hex: 0x94A3B8)     // slate-400
-    static let textMuted = Color(hex: 0xCBD5E1)        // slate-300
+    static let bgPrimary = adaptive(0xF3F5F3, 0x101613)
+    static let bgCard = adaptive(0xFFFFFF, 0x18201C)
+    static let bgSubtle = adaptive(0xE8EDE9, 0x242E28)
+    static let bgElevated = adaptive(0xFFFFFF, 0x202A24)
 
-    // MARK: - Accent Colors
-    static let primary = Color(hex: 0x3DAE7A)          // icon mint green (dark)
-    static let primaryLight = Color(hex: 0x55BA87)     // icon mint green
-    static let primarySoft = Color(hex: 0xD4EEE4)      // mint-100
+    static let textPrimary = adaptive(0x14231B, 0xECF5EF)
+    static let textSecondary = adaptive(0x465B4D, 0xB2C1B7)
+    static let textTertiary = adaptive(0x56695D, 0xA0B4A5)
+    static let textMuted = adaptive(0x65796B, 0x8EA296)
+    static let primary = adaptive(0x146446, 0x77E5AA)
+    static let primaryLight = primary
+    static let primarySoft = adaptive(0xDFEEE5, 0x1C3729)
+    static let secondary = primary
+    static let secondaryLight = primary
+    static let secondarySoft = primarySoft
+    static let accent = primary
+    static let accentSoft = primarySoft
+    static let onAccent = adaptive(0xFFFFFF, 0x14251B)
 
-    static let secondary = Color(hex: 0x3BAAC9)        // icon sky blue (dark)
-    static let secondaryLight = Color(hex: 0x5BB8D4)   // icon sky blue
-    static let secondarySoft = Color(hex: 0xD3EBF5)    // sky-100
+    static let success = primary
+    static let successSoft = primarySoft
+    static let warning = adaptive(0x855200, 0xFFCA72)
+    static let warningSoft = adaptive(0xF5E9D0, 0x3F3020)
+    static let danger = adaptive(0xAF303A, 0xFF9099)
+    static let dangerSoft = adaptive(0xF9E4E6, 0x43272C)
 
-    static let accent = Color(hex: 0x4498B8)           // deeper teal accent
-    static let accentSoft = Color(hex: 0xD3EBF5)       // sky-100
+    static let border = adaptive(0xD1DBD3, 0x34433A)
+    static let borderLight = adaptive(0xE4EAE5, 0x2A3630)
+    static let borderStrong = adaptive(0xA6B8AB, 0x56685A)
+    static let shadowColor = adaptive(0x14231B, 0x000000, alpha: 0.05)
+    static let shadowColorMedium = adaptive(0x14231B, 0x000000, alpha: 0.12)
 
-    // MARK: - Status Colors
-    static let success = Color(hex: 0x3DAE7A)          // icon mint green
-    static let successSoft = Color(hex: 0xD4EEE4)      // mint-100
-    static let warning = Color(hex: 0xF59E0B)          // amber-500
-    static let warningSoft = Color(hex: 0xFEF3C7)      // amber-100
-    static let danger = Color(hex: 0xEF4444)           // red-500
-    static let dangerSoft = Color(hex: 0xFEE2E2)       // red-100
-
-    // MARK: - Border Colors
-    static let border = Color(hex: 0xE2E8F0)           // slate-200
-    static let borderLight = Color(hex: 0xF1F5F9)      // slate-100
-    static let borderStrong = Color(hex: 0xCBD5E1)     // slate-300
-
-    // MARK: - Shadow
-    static let shadowColor = Color(hex: 0x0F172A, alpha: 0.06)
-    static let shadowColorMedium = Color(hex: 0x0F172A, alpha: 0.10)
-
-    // MARK: - Background Gradients
+    // Existing gradient interfaces remain available throughout the app, but
+    // backgrounds no longer carry multicolored washes behind content.
     static let backgroundGradient = LinearGradient(
-        colors: [
-            Color(hex: 0xEAF5FB),  // icon blue-50
-            Color(hex: 0xE8F5EF)   // icon mint-50
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        colors: [bgPrimary, bgPrimary], startPoint: .top, endPoint: .bottom
     )
-
     static let primaryGradient = LinearGradient(
-        colors: [
-            Color(hex: 0x5BB8D4),  // icon sky blue
-            Color(hex: 0x55BA87)   // icon mint green
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        colors: [Color(hex: 0x163B2D), Color(hex: 0x11271F)], startPoint: .topLeading, endPoint: .bottomTrailing
     )
-
-    static let secondaryGradient = LinearGradient(
-        colors: [
-            Color(hex: 0x5BB8D4),  // icon sky blue
-            Color(hex: 0x3BAAC9)   // deeper sky blue
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let heroGradient = LinearGradient(
-        colors: [
-            Color(hex: 0x5BB8D4),  // icon sky blue
-            Color(hex: 0x55BA87)   // icon mint green
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
+    static let secondaryGradient = primaryGradient
+    static let heroGradient = primaryGradient
     static let cardGradient = LinearGradient(
-        colors: [
-            Color.white,
-            Color(hex: 0xF1F5F9).opacity(0.5)   // slate-100 subtle
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        colors: [bgCard, bgCard], startPoint: .top, endPoint: .bottom
     )
-
     static let accentGradient = LinearGradient(
-        colors: [
-            Color(hex: 0x3DAE7A).opacity(0.08),
-            Color(hex: 0x3BAAC9).opacity(0.08)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        colors: [.clear, .clear], startPoint: .top, endPoint: .bottom
     )
 
-    // MARK: - Code/Terminal Background (used inside light theme for code samples)
-    static let codeBg = Color(hex: 0x1E293B)           // slate-800
-    static let codeBgSoft = Color(hex: 0xF1F5F9)       // slate-100
-    static let codeText = Color(hex: 0x3DAE7A)          // icon mint green
+    static let codeBg = Color(hex: 0x11211A)
+    static let codeBgSoft = bgSubtle
+    static let codeText = Color(hex: 0x84F0B5)
+    static let terminalInk = Color(hex: 0x11211A)
+    static let terminalMint = Color(hex: 0x84F0B5)
+    static let terminalSecondary = Color(hex: 0xC0D3C6)
 }
 
-// MARK: - Level Colors (Modern)
+// MARK: - Level Colors
 
 extension CourseLevel {
-    var modernColor: Color {
-        switch self {
-        case .basics:   return ModernTheme.primary        // icon mint green
-        case .standard: return ModernTheme.secondary     // icon sky blue
-        case .advanced: return ModernTheme.accent        // deeper teal
-        case .expert:   return ModernTheme.primary       // mint green
-        }
-    }
+    var modernColor: Color { ModernTheme.primary }
+    var modernSoft: Color { ModernTheme.primarySoft }
+    var modernGradient: LinearGradient { ModernTheme.primaryGradient }
 
-    var modernSoft: Color {
+    /// Levels are differentiated by words and icons, not color alone.
+    var modernSymbol: String {
         switch self {
-        case .basics:   return ModernTheme.primarySoft
-        case .standard: return ModernTheme.secondarySoft
-        case .advanced: return ModernTheme.accentSoft
-        case .expert:   return ModernTheme.primarySoft
-        }
-    }
-
-    var modernGradient: LinearGradient {
-        switch self {
-        case .basics:
-            return LinearGradient(
-                colors: [Color(hex: 0x55BA87), Color(hex: 0x3DAE7A)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-        case .standard:
-            return LinearGradient(
-                colors: [Color(hex: 0x5BB8D4), Color(hex: 0x3BAAC9)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-        case .advanced:
-            return LinearGradient(
-                colors: [Color(hex: 0x5BB8D4), Color(hex: 0x55BA87)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-        case .expert:
-            return LinearGradient(
-                colors: [Color(hex: 0x3DAE7A), Color(hex: 0x3BAAC9)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
+        case .basics: return "terminal"
+        case .standard: return "folder"
+        case .advanced: return "slider.horizontal.3"
+        case .expert: return "cpu"
         }
     }
 
     var modernEmoji: String {
         switch self {
-        case .basics:   return "🌱"
+        case .basics: return "🌱"
         case .standard: return "🚀"
         case .advanced: return "⚡"
-        case .expert:   return "🔮"
+        case .expert: return "🔮"
         }
     }
 }
 
 // MARK: - Typography
-
+// Semantic font styles respect Dynamic Type rather than using fixed sizes.
 struct ModernFont {
-    // Display - Large headlines
-    static let displayLarge: Font = .system(size: 26, weight: .bold, design: .rounded)
-    static let displayMedium: Font = .system(size: 22, weight: .bold, design: .rounded)
-    static let displaySmall: Font = .system(size: 20, weight: .bold, design: .rounded)
+    static let displayLarge: Font = .largeTitle.weight(.bold)
+    static let displayMedium: Font = .title.weight(.bold)
+    static let displaySmall: Font = .title2.weight(.bold)
 
-    // Headlines
-    static let headlineLarge: Font = .system(size: 18, weight: .semibold, design: .rounded)
-    static let headlineMedium: Font = .system(size: 16, weight: .semibold, design: .rounded)
-    static let headlineSmall: Font = .system(size: 15, weight: .semibold, design: .rounded)
+    static let headlineLarge: Font = .title3.weight(.semibold)
+    static let headlineMedium: Font = .headline
+    static let headlineSmall: Font = .headline
 
-    // Body
-    static let bodyLarge: Font = .system(size: 15, weight: .regular, design: .rounded)
-    static let bodyMedium: Font = .system(size: 14, weight: .regular, design: .rounded)
-    static let bodySmall: Font = .system(size: 13, weight: .regular, design: .rounded)
-
-    // Body Emphasized
-    static let bodyEmphasized: Font = .system(size: 14, weight: .semibold, design: .rounded)
-    static let bodyEmphasizedSmall: Font = .system(size: 13, weight: .semibold, design: .rounded)
-
-    // Labels
-    static let labelLarge: Font = .system(size: 13, weight: .semibold, design: .rounded)
-    static let labelMedium: Font = .system(size: 12, weight: .medium, design: .rounded)
-    static let labelSmall: Font = .system(size: 11, weight: .medium, design: .rounded)
-
-    // Caption
-    static let caption: Font = .system(size: 12, weight: .regular, design: .rounded)
-    static let captionSmall: Font = .system(size: 10, weight: .regular, design: .rounded)
-
-    // Mono for code/terminal (design stays monospaced)
-    static let codeLarge: Font = .system(size: 13, weight: .regular, design: .monospaced)
-    static let codeMedium: Font = .system(size: 12, weight: .regular, design: .monospaced)
-    static let codeSmall: Font = .system(size: 11, weight: .regular, design: .monospaced)
+    static let bodyLarge: Font = .body
+    static let bodyMedium: Font = .body
+    static let bodySmall: Font = .subheadline
+    static let bodyEmphasized: Font = .body.weight(.semibold)
+    static let bodyEmphasizedSmall: Font = .subheadline.weight(.semibold)
+    static let labelLarge: Font = .subheadline.weight(.semibold)
+    static let labelMedium: Font = .footnote.weight(.semibold)
+    static let labelSmall: Font = .caption.weight(.medium)
+    static let caption: Font = .caption
+    static let captionSmall: Font = .caption
+    static let codeLarge: Font = .system(.body, design: .monospaced)
+    static let codeMedium: Font = .system(.subheadline, design: .monospaced)
+    static let codeSmall: Font = .system(.caption, design: .monospaced)
 }
 
 // MARK: - View Modifiers
@@ -215,7 +146,7 @@ struct ModernCard: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(ModernTheme.border, lineWidth: 1)
             )
-            .shadow(color: ModernTheme.shadowColor, radius: 8, x: 0, y: 2)
+            .shadow(color: ModernTheme.shadowColor, radius: 3, x: 0, y: 1)
     }
 }
 
@@ -230,7 +161,7 @@ struct ModernCardElevated: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .fill(ModernTheme.bgCard)
             )
-            .shadow(color: ModernTheme.shadowColorMedium, radius: 16, x: 0, y: 4)
+            .shadow(color: ModernTheme.shadowColorMedium, radius: 8, x: 0, y: 3)
     }
 }
 

@@ -13,22 +13,23 @@ struct LessonFlowIndicator: View {
     let currentTab: LessonTab
     let isCompleted: Bool
     let color: Color
+    var guideFinished = false
 
     var body: some View {
         HStack(spacing: 0) {
             FlowStep(
-                icon: "book.fill",
-                label: "学習",
+                icon: "bubble.left.and.bubble.right.fill",
+                label: "ガイド",
                 isActive: currentTab == .learning,
-                isDone: currentTab == .problem || isCompleted,
+                isDone: guideFinished || currentTab == .problem || isCompleted,
                 color: color
             )
 
-            FlowConnector(isActive: currentTab == .problem || isCompleted, color: color)
+            FlowConnector(isActive: guideFinished || currentTab == .problem || isCompleted, color: color)
 
             FlowStep(
-                icon: "target",
-                label: "問題",
+                icon: "terminal",
+                label: "実践",
                 isActive: currentTab == .problem,
                 isDone: isCompleted,
                 color: color
@@ -63,7 +64,7 @@ struct FlowStep: View {
     }
 
     var iconColor: Color {
-        if isDone || isActive { return .white }
+        if isDone || isActive { return ModernTheme.onAccent }
         return ModernTheme.textTertiary
     }
 
@@ -135,13 +136,13 @@ struct TabSelectorButton: View {
                 Text(label)
                     .font(ModernFont.labelMedium)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 10)
                     .fill(isSelected ? color : ModernTheme.bgSubtle)
             )
-            .foregroundColor(isSelected ? .white : ModernTheme.textSecondary)
+            .foregroundColor(isSelected ? ModernTheme.onAccent : ModernTheme.textSecondary)
             .shadow(
                 color: isSelected ? color.opacity(0.2) : Color.clear,
                 radius: 5, x: 0, y: 1

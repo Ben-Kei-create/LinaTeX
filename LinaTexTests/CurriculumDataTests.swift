@@ -5,24 +5,30 @@ class CurriculumDataTests: XCTestCase {
 
     // MARK: - Curriculum Structure Tests
 
+    @MainActor
     func testComprehensiveAllCoursesIsNotEmpty() {
         XCTAssertFalse(comprehensiveAllCourses.isEmpty)
     }
 
-    func testCourseCountIsThree() {
-        XCTAssertEqual(comprehensiveAllCourses.count, 3)
+    @MainActor
+    func testCourseCountIsSeven() {
+        XCTAssertEqual(comprehensiveAllCourses.count, 7)
     }
 
-    func testCourseLevelsAreDistinct() {
+    @MainActor
+    func testAllFourDifficultyLevelsAreAvailable() {
         let levels = comprehensiveAllCourses.map { $0.level }
-        XCTAssertEqual(levels.count, 3)
+        XCTAssertEqual(Set(levels.map(\.rawValue)).count, 4)
+        XCTAssertEqual(levels.filter { $0 == .expert }.count, 4)
         XCTAssertTrue(levels.contains(.basics))
         XCTAssertTrue(levels.contains(.standard))
         XCTAssertTrue(levels.contains(.advanced))
+        XCTAssertTrue(levels.contains(.expert))
     }
 
     // MARK: - Basics Course Tests
 
+    @MainActor
     func testBasicsCourseLessons() {
         let basicsCourse = comprehensiveAllCourses.first(where: { $0.level == .basics })!
         XCTAssertGreater(basicsCourse.chapters.count, 0)
@@ -31,6 +37,7 @@ class CurriculumDataTests: XCTestCase {
 
     // MARK: - Standard Course Tests
 
+    @MainActor
     func testStandardCourseLessons() {
         let standardCourse = comprehensiveAllCourses.first(where: { $0.level == .standard })!
         XCTAssertGreater(standardCourse.chapters.count, 0)
@@ -39,6 +46,7 @@ class CurriculumDataTests: XCTestCase {
 
     // MARK: - Advanced Course Tests
 
+    @MainActor
     func testAdvancedCourseLessons() {
         let advancedCourse = comprehensiveAllCourses.first(where: { $0.level == .advanced })!
         XCTAssertGreater(advancedCourse.chapters.count, 0)
@@ -47,6 +55,7 @@ class CurriculumDataTests: XCTestCase {
 
     // MARK: - Lesson Content Tests
 
+    @MainActor
     func testAllLessonsHaveContent() {
         for course in comprehensiveAllCourses {
             for chapter in course.chapters {
@@ -57,6 +66,7 @@ class CurriculumDataTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testLessonContentTypes() {
         var hasConceptLessons = false
         var hasQuestLessons = false
@@ -88,6 +98,7 @@ class CurriculumDataTests: XCTestCase {
 
     // MARK: - Lesson Properties Tests
 
+    @MainActor
     func testAllLessonsHaveEmojis() {
         for course in comprehensiveAllCourses {
             for chapter in course.chapters {
@@ -98,6 +109,7 @@ class CurriculumDataTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testAllLessonsHaveTitles() {
         for course in comprehensiveAllCourses {
             for chapter in course.chapters {
@@ -108,6 +120,7 @@ class CurriculumDataTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testAllLessonsHaveValidDuration() {
         for course in comprehensiveAllCourses {
             for chapter in course.chapters {
@@ -116,5 +129,56 @@ class CurriculumDataTests: XCTestCase {
                 }
             }
         }
+    }
+}
+
+extension CurriculumDataTests {
+    @MainActor
+    func testDialogueCoveragePreservesEveryConceptSection() {
+        for lesson in comprehensiveAllCourses.flatMap({ $0.chapters }).flatMap({ $0.lessons }) {
+            let turns = LessonDialogue.turns(for: lesson)
+            XCTAssertFalse(turns.isEmpty, lesson.title)
+            XCTAssertEqual(turns.map(\.id), Array(turns.indices))
+            for turn in turns {
+                XCTAssertFalse(turn.explanation.isEmpty)
+                if let correct = turn.correctChoice {
+                    XCTAssertTrue(turn.choices.indices.contains(correct), lesson.title)
+                }
+            }
+            if case .concept(let concept) = lesson.content {
+                for section in concept.sections {
+                    XCTAssertTrue(turns.contains { $0.explanation == section.body &&
+                        $0.example == section.codeSample && $0.caution == section.tip }, section.heading)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testDialogueRequiresPredictionBeforeRevealAndCannotPrematurelyFinish() {
+        let lesson = basicsCourseLessons[0]
+        let turns = LessonDialogue.turns(for: lesson)
+        let first = turns[0]
+        XCTAssertFalse(first.choices.isEmpty)
+        var progress = LessonDialogueProgress()
+        progress.advance(count: turns.count)
+        XCTAssertEqual(progress.index, 0)
+        progress.reveal(turn: first)
+        XCTAssertFalse(progress.revealed)
+        progress.selectedChoice = 0
+        progress.reveal(turn: first)
+        XCTAssertTrue(progress.revealed)
+        progress.advance(count: turns.count)
+        XCTAssertEqual(progress.index, 1)
+        XCTAssertFalse(progress.finished)
+        XCTAssertNil(progress.selectedChoice)
+        XCTAssertFalse(progress.revealed)
+        while !progress.finished {
+            let turn = turns[progress.index]
+            if !turn.choices.isEmpty { progress.selectedChoice = 0 }
+            progress.reveal(turn: turn)
+            progress.advance(count: turns.count)
+        }
+        XCTAssertTrue(progress.finished)
     }
 }
