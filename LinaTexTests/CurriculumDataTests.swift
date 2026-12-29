@@ -31,8 +31,8 @@ class CurriculumDataTests: XCTestCase {
     @MainActor
     func testBasicsCourseLessons() {
         let basicsCourse = comprehensiveAllCourses.first(where: { $0.level == .basics })!
-        XCTAssertGreater(basicsCourse.chapters.count, 0)
-        XCTAssertGreater(basicsCourse.totalLessons, 0)
+        XCTAssertGreaterThan(basicsCourse.chapters.count, 0)
+        XCTAssertGreaterThan(basicsCourse.totalLessons, 0)
     }
 
     // MARK: - Standard Course Tests
@@ -40,8 +40,8 @@ class CurriculumDataTests: XCTestCase {
     @MainActor
     func testStandardCourseLessons() {
         let standardCourse = comprehensiveAllCourses.first(where: { $0.level == .standard })!
-        XCTAssertGreater(standardCourse.chapters.count, 0)
-        XCTAssertGreater(standardCourse.totalLessons, 0)
+        XCTAssertGreaterThan(standardCourse.chapters.count, 0)
+        XCTAssertGreaterThan(standardCourse.totalLessons, 0)
     }
 
     // MARK: - Advanced Course Tests
@@ -49,8 +49,8 @@ class CurriculumDataTests: XCTestCase {
     @MainActor
     func testAdvancedCourseLessons() {
         let advancedCourse = comprehensiveAllCourses.first(where: { $0.level == .advanced })!
-        XCTAssertGreater(advancedCourse.chapters.count, 0)
-        XCTAssertGreater(advancedCourse.totalLessons, 0)
+        XCTAssertGreaterThan(advancedCourse.chapters.count, 0)
+        XCTAssertGreaterThan(advancedCourse.totalLessons, 0)
     }
 
     // MARK: - Lesson Content Tests
@@ -125,7 +125,7 @@ class CurriculumDataTests: XCTestCase {
         for course in comprehensiveAllCourses {
             for chapter in course.chapters {
                 for lesson in chapter.lessons {
-                    XCTAssertGreater(lesson.estimatedMinutes, 0)
+                    XCTAssertGreaterThan(lesson.estimatedMinutes, 0)
                 }
             }
         }
