@@ -135,11 +135,11 @@ struct ScenarioLessonViewImpl: View {
                     .transition(.scale.combined(with: .opacity))
                 } else {
                     PrimaryActionButton(
-                        title: "実行",
-                        icon: "play.fill",
+                        title: vm.isExecuting ? "実行中..." : "実行",
+                        icon: vm.isExecuting ? "hourglass" : "play.fill",
                         style: .primary,
                         color: course.level.modernColor,
-                        disabled: !(argumentChoices.isEmpty || selectedArgument != nil) || vm.userInput.isEmpty || vm.isTyping || vm.currentLessonState != .waiting || isCompletingStep
+                        disabled: !(argumentChoices.isEmpty || selectedArgument != nil) || vm.userInput.isEmpty || vm.isTyping || vm.currentLessonState != .waiting || isCompletingStep || vm.isExecuting
                     ) {
                         let impact = UIImpactFeedbackGenerator(style: .heavy)
                         impact.impactOccurred()
@@ -171,12 +171,14 @@ struct ScenarioLessonViewImpl: View {
 
         if isLastStep {
             showCompletion = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                if let onComplete {
-                    onComplete()
-                } else {
-                    vm.completeLesson(lesson)
-                    vm.goBack()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                vm.completeLesson(lesson)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    if let onComplete {
+                        onComplete()
+                    } else {
+                        vm.goBack()
+                    }
                 }
             }
         } else {
@@ -376,13 +378,20 @@ struct QuizLessonViewImpl: View {
 
         if isLastQuestion {
             showCompletion = true
-            vm.addXP(correctQuestionIndexes.count * 50)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                if let onComplete {
-                    onComplete()
-                } else {
-                    vm.completeLesson(lesson)
-                    vm.goBack()
+            let baseXP = correctQuestionIndexes.count * 50
+            var bonusXP = 0
+            if correctQuestionIndexes.count == displayedQuestionCount {
+                bonusXP = 50
+            }
+            vm.addXP(baseXP + bonusXP)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                vm.completeLesson(lesson)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    if let onComplete {
+                        onComplete()
+                    } else {
+                        vm.goBack()
+                    }
                 }
             }
         } else {
