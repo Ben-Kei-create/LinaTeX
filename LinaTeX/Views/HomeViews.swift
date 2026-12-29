@@ -37,6 +37,8 @@ struct HomeView: View {
                                         .background(Circle().fill(ModernTheme.bgCard))
                                         .shadow(color: ModernTheme.shadowColor, radius: 4, x: 0, y: 1)
                                 }
+                                .accessibilityLabel("Linuxコマンド辞典")
+                                .accessibilityHint("Linux コマンドの詳細情報を検索・参照できます")
 
                                 // Achievements
                                 NavigationLink(destination: AchievementsView(vm: vm)) {
@@ -47,6 +49,8 @@ struct HomeView: View {
                                         .background(Circle().fill(ModernTheme.bgCard))
                                         .shadow(color: ModernTheme.shadowColor, radius: 4, x: 0, y: 1)
                                 }
+                                .accessibilityLabel("アチーブメント")
+                                .accessibilityHint("獲得したバッジと学習成果を確認できます")
 
                                 // Statistics
                                 NavigationLink(destination: StatisticsView(vm: vm)) {
@@ -57,6 +61,8 @@ struct HomeView: View {
                                         .background(Circle().fill(ModernTheme.bgCard))
                                         .shadow(color: ModernTheme.shadowColor, radius: 4, x: 0, y: 1)
                                 }
+                                .accessibilityLabel("統計情報")
+                                .accessibilityHint("学習統計とパフォーマンス分析を表示します")
                             }
                         }
                         .padding(.horizontal, 16)
@@ -79,13 +85,18 @@ struct HomeView: View {
                                         .font(ModernFont.displaySmall)
                                         .foregroundColor(.white)
                                     if vm.streak > 0 {
-                                        HStack(spacing: 3) {
+                                        HStack(spacing: 4) {
                                             Image(systemName: "flame.fill")
-                                                .font(.system(size: 12))
+                                                .font(.system(size: 14, weight: .semibold))
                                             Text("\(vm.streak)日連続")
-                                                .font(ModernFont.labelSmall)
+                                                .font(ModernFont.labelMedium)
+                                                .fontWeight(.semibold)
                                         }
-                                        .foregroundColor(.white.opacity(0.85))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color(hex: 0xFF6B35).opacity(0.9))
+                                        .cornerRadius(6)
                                     }
                                 }
                             }
@@ -99,12 +110,148 @@ struct HomeView: View {
                         .background(RoundedRectangle(cornerRadius: 16).fill(ModernTheme.heroGradient))
                         .shadow(color: ModernTheme.secondary.opacity(0.2), radius: 12, x: 0, y: 4)
                         .padding(.horizontal, 16)
+                        .accessibilityLabel("学習進捗")
+                        .accessibilityValue("\(totalCompleted)個のレッスン完了、全体の\(Int(vm.totalProgress() * 100))%")
+                        .accessibilityHint(vm.streak > 0 ? "\(vm.streak)日連続学習中です" : "新しく学習を始めましょう")
+
+                        // ── Today's Learning Summary ────────────────────────────
+                        if vm.todayLessonsCompleted > 0 || vm.todayEstimatedMinutes > 0 {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("本日の学習")
+                                        .font(ModernFont.labelSmall)
+                                        .foregroundColor(ModernTheme.textSecondary)
+                                    HStack(spacing: 12) {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 12))
+                                            Text("\(vm.todayLessonsCompleted)問")
+                                                .font(ModernFont.bodyEmphasizedSmall)
+                                        }
+                                        .foregroundColor(ModernTheme.success)
+
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "clock.fill")
+                                                .font(.system(size: 12))
+                                            Text("\(vm.todayEstimatedMinutes)分")
+                                                .font(ModernFont.bodyEmphasizedSmall)
+                                        }
+                                        .foregroundColor(ModernTheme.primary)
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(ModernTheme.successSoft.opacity(0.3))
+                            )
+                            .padding(.horizontal, 16)
+                        }
+
+                        // ── Achievement Stats ──────────────────────────────
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 14))
+                                    Text("獲得ポイント")
+                                        .font(ModernFont.labelSmall)
+                                }
+                                .foregroundColor(ModernTheme.warning)
+
+                                Text("\(vm.totalXP) XP")
+                                    .font(ModernFont.headlineSmall)
+                                    .foregroundColor(ModernTheme.textPrimary)
+                            }
+
+                            Spacer()
+
+                            VStack(alignment: .trailing, spacing: 6) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "target")
+                                        .font(.system(size: 14))
+                                    Text("正解率")
+                                        .font(ModernFont.labelSmall)
+                                }
+                                .foregroundColor(ModernTheme.success)
+
+                                if vm.totalLessonAttempts > 0 {
+                                    Text("\(Int(Double(vm.correctAnswers) / Double(vm.totalLessonAttempts) * 100))%")
+                                        .font(ModernFont.headlineSmall)
+                                        .foregroundColor(ModernTheme.textPrimary)
+                                } else {
+                                    Text("---")
+                                        .font(ModernFont.headlineSmall)
+                                        .foregroundColor(ModernTheme.textTertiary)
+                                }
+                            }
+                        }
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(ModernTheme.bgCard)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(ModernTheme.borderLight, lineWidth: 1)
+                        )
+                        .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 2)
+                        .padding(.horizontal, 16)
 
                         // ── Continue Learning Card ───────────────────────────
                         if let next = vm.nextUncompletedLesson() {
                             ContinueLearningCard(lesson: next.lesson, course: next.course, vm: vm)
                                 .padding(.horizontal, 16)
                         }
+
+                        // ── Quick Actions ──────────────────────────────────────
+                        HStack(spacing: 10) {
+                            Button {
+                                if let random = vm.randomUncompletedLesson() {
+                                    vm.navigateToLesson(random.lesson, in: random.course)
+                                }
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "dice.fill")
+                                        .font(.system(size: 18, weight: .semibold))
+                                    Text("ランダム")
+                                        .font(ModernFont.labelSmall)
+                                }
+                                .foregroundColor(ModernTheme.primary)
+                                .frame(maxWidth: .infinity)
+                                .padding(12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(ModernTheme.primarySoft.opacity(0.4))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("ランダムレッスンを開始")
+                            .accessibilityHint("コース選択を飛ばして、ランダムなレッスンをすぐに開始します")
+
+                            Button {
+                                vm.navigateToCommandDictionary()
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "book.circle.fill")
+                                        .font(.system(size: 18, weight: .semibold))
+                                    Text("辞典")
+                                        .font(ModernFont.labelSmall)
+                                }
+                                .foregroundColor(ModernTheme.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(ModernTheme.secondarySoft.opacity(0.4))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Linuxコマンド辞典")
+                            .accessibilityHint("Linux コマンドを検索して詳細情報を確認できます")
+                        }
+                        .padding(.horizontal, 16)
 
                         // ── Courses ──────────────────────────────────────────
                         VStack(alignment: .leading, spacing: 10) {
@@ -119,7 +266,7 @@ struct HomeView: View {
                             }
                             .padding(.horizontal, 16)
 
-                            VStack(spacing: 10) {
+                            LazyVStack(spacing: 10) {
                                 ForEach(vm.courses) { course in
                                     CourseCard(course: course, vm: vm)
                                         .onTapGesture { vm.navigateToCourse(course) }
@@ -299,9 +446,16 @@ struct CourseCard: View {
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(ModernTheme.bgCard))
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(ModernTheme.bgCard)
+                .overlay(RoundedRectangle(cornerRadius: 14).fill(ModernTheme.accentGradient))
+        )
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(ModernTheme.border, lineWidth: 0.5))
         .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 2)
         .padding(.horizontal, 16)
+        .accessibilityLabel("\(course.title) - \(course.level.japanese)コース")
+        .accessibilityValue("\(completedLessons)個のレッスン完了、進捗\(Int(progress * 100))%")
+        .accessibilityHint("タップでコースの詳細を表示します")
     }
 }

@@ -25,6 +25,9 @@ class AppViewModel: ObservableObject {
     private let store = ProgressStore.shared
 
     @Published var navigationPath: [AppScreen] = []
+
+    // Dictionary search query (for error context)
+    @Published var dictionarySearchQuery: String = ""
     @Published var completedLessons: Set<UUID> = []
     @Published var totalXP: Int = 0
     @Published var streak: Int = 0
@@ -34,11 +37,18 @@ class AppViewModel: ObservableObject {
     @Published var learningProfile: LearningProfile?
     @Published var personalizedRecommendation: PersonalizedRecommendation?
 
+    // Today's learning stats
+    @Published var todayLessonsCompleted: Int = 0
+    @Published var todayEstimatedMinutes: Int = 0
+    @Published var lastResetDate: Date = Date()
+
     // Lesson state
     @Published var currentLessonState: LessonState = .waiting
     @Published var userInput: String = ""
     @Published var terminalOutput: String = ""
     @Published var isTyping: Bool = false
+    @Published var isExecuting: Bool = false
+    @Published var isReviewMode: Bool = false
     private var typingSessionID = UUID()
     private var isNavigationLocked = false
 
@@ -86,8 +96,9 @@ class AppViewModel: ObservableObject {
         navigationPath.append(.courseDetail(course))
     }
 
-    func navigateToCommandDictionary() {
+    func navigateToCommandDictionary(searchQuery: String = "") {
         guard lockNavigation() else { return }
+        dictionarySearchQuery = searchQuery
         navigationPath.append(.commandDictionary)
     }
 
@@ -140,18 +151,23 @@ class AppViewModel: ObservableObject {
     }
 
     func executeQuest(_ quest: QuestLesson, enteredCommand: String) {
-        guard !enteredCommand.isEmpty, !isTyping, currentLessonState == .waiting else { return }
+        guard !enteredCommand.isEmpty, !isTyping, !isExecuting, currentLessonState == .waiting else { return }
 
-        let trimmed = normalizedCommandLine(enteredCommand)
-        if trimmed == normalizedCommandLine(quest.answer) {
-            currentLessonState = .correct
-            terminalOutput = quest.simulatedOutput
-            addXP(50)
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        } else {
-            currentLessonState = .wrong
-            terminalOutput = "この問題の答えとは違います: \(trimmed)"
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        isExecuting = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            let trimmed = normalizedCommandLine(enteredCommand)
+            if trimmed == normalizedCommandLine(quest.answer) {
+                self.currentLessonState = .correct
+                self.terminalOutput = quest.simulatedOutput
+                self.addXP(50)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            } else {
+                self.currentLessonState = .wrong
+                let hint = self.generateHint(for: trimmed, expectedAnswer: quest.answer)
+                self.terminalOutput = hint
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            }
+            self.isExecuting = false
         }
     }
 
@@ -160,19 +176,79 @@ class AppViewModel: ObservableObject {
     }
 
     func executeScenarioStep(_ step: ScenarioStep, enteredCommand: String) {
-        guard !enteredCommand.isEmpty, !isTyping, currentLessonState == .waiting else { return }
+        guard !enteredCommand.isEmpty, !isTyping, !isExecuting, currentLessonState == .waiting else { return }
 
-        let trimmed = normalizedCommandLine(enteredCommand)
-        if trimmed == normalizedCommandLine(step.answer) {
-            currentLessonState = .correct
-            terminalOutput = step.simulatedOutput
-            addXP(30)
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        } else {
-            currentLessonState = .wrong
-            terminalOutput = "この手順の答えとは違います: \(trimmed)"
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        isExecuting = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            let trimmed = normalizedCommandLine(enteredCommand)
+            if trimmed == normalizedCommandLine(step.answer) {
+                self.currentLessonState = .correct
+                self.terminalOutput = step.simulatedOutput
+                self.addXP(30)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            } else {
+                self.currentLessonState = .wrong
+                let hint = self.generateHint(for: trimmed, expectedAnswer: step.answer)
+                self.terminalOutput = hint
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            }
+            self.isExecuting = false
         }
+    }
+
+    private func generateHint(for userAnswer: String, expectedAnswer: String) -> String {
+        let userParts = userAnswer.split(separator: " ", maxSplits: 1).map(String.init)
+        let expectedParts = expectedAnswer.split(separator: " ", maxSplits: 1).map(String.init)
+
+        if userParts.isEmpty {
+            return "コマンドを入力してください。例: \(expectedParts.first ?? "ls")"
+        }
+
+        if userParts[0] != expectedParts[0] {
+            let expectedCommand = expectedParts[0]
+            let userCommand = userParts[0]
+            let definition = getCommandDefinition(expectedCommand)
+            return "❌ コマンドが違います\n期待: \(expectedCommand)\n入力: \(userCommand)\n\n📚 \(expectedCommand)とは：\n\(definition)"
+        }
+
+        if userParts.count < expectedParts.count {
+            let expectedArgs = expectedParts.count > 1 ? expectedParts[1] : "ファイル名やオプション"
+            return "❌ コマンドが不完全です\nこのコマンドには引数が必要です。\n例: \(expectedAnswer)"
+        }
+
+        if userParts.count > expectedParts.count {
+            return "❌ 引数が多すぎる可能性があります\n期待される形式: \(expectedAnswer)"
+        }
+
+        return "❌ コマンドの形式が異なります\n期待: \(expectedAnswer)\n入力: \(userAnswer)"
+    }
+
+    private func getCommandDefinition(_ command: String) -> String {
+        let definitions: [String: String] = [
+            "ls": "ファイルやディレクトリを一覧表示する基本コマンド",
+            "cd": "ディレクトリ（フォルダ）を移動するコマンド",
+            "pwd": "現在のディレクトリパスを表示するコマンド",
+            "cat": "ファイルの内容を表示するコマンド",
+            "grep": "テキストから特定の文字列を検索するコマンド",
+            "chmod": "ファイルのアクセス権限を変更するコマンド",
+            "rm": "ファイルやディレクトリを削除するコマンド",
+            "cp": "ファイルやディレクトリをコピーするコマンド",
+            "mv": "ファイルやディレクトリを移動・名前変更するコマンド",
+            "mkdir": "新しいディレクトリを作成するコマンド",
+            "touch": "空のファイルを作成するコマンド",
+            "find": "ファイルやディレクトリを検索するコマンド",
+            "wc": "ファイルの行数、単語数、文字数を数えるコマンド",
+            "sort": "テキストを並べ替えるコマンド",
+            "uniq": "重複した行を除去するコマンド",
+            "sed": "テキストを置換・削除などで編集するコマンド",
+            "awk": "テキストを分析・処理するコマンド",
+            "tar": "ファイルをアーカイブに圧縮するコマンド",
+            "gzip": "ファイルを圧縮するコマンド",
+            "curl": "Webからデータを取得するコマンド",
+            "ssh": "リモートサーバーに安全に接続するコマンド",
+            "scp": "SSH経由でファイルを転送するコマンド",
+        ]
+        return definitions[command] ?? "このコマンドについては辞典を確認してください"
     }
 
     func completeLesson(_ lesson: Lesson) {
@@ -193,7 +269,24 @@ class AppViewModel: ObservableObject {
         currentLessonState = .completed
         checkAndUnlockAchievements()
 
+        // Update today's learning stats
+        resetTodayStatsIfNeeded()
+        todayLessonsCompleted += 1
+        todayEstimatedMinutes += lesson.estimatedMinutes
+
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func resetTodayStatsIfNeeded() {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let lastReset = calendar.startOfDay(for: lastResetDate)
+
+        if today > lastReset {
+            todayLessonsCompleted = 0
+            todayEstimatedMinutes = 0
+            lastResetDate = Date()
+        }
     }
 
     // Streak = consecutive calendar days with at least one lesson completed.
@@ -289,6 +382,20 @@ class AppViewModel: ObservableObject {
             }
         }
         return nil
+    }
+
+    func randomUncompletedLesson() -> (lesson: Lesson, course: Course)? {
+        var allUncompletedLessons: [(lesson: Lesson, course: Course)] = []
+        for course in courses {
+            for chapter in course.chapters {
+                for lesson in chapter.lessons {
+                    if !isLessonCompleted(lesson) {
+                        allUncompletedLessons.append((lesson, course))
+                    }
+                }
+            }
+        }
+        return allUncompletedLessons.randomElement()
     }
 
     // MARK: - Achievements
