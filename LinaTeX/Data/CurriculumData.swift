@@ -13,6 +13,9 @@ private let serviceGrepPractice = GrepPractice(pattern: "WARNING", filename: "se
 private let routingSedPractice = SedPreviewPractice(oldValue: "staging", newValue: "production", filename: "routing.conf")
 private let locatePractice = WorkingDirectoryPractice(currentPath: "/home/learner/workshop")
 private let enterExamplePractice = ChangeDirectoryPractice(currentPath: "/home/learner/workshop", directory: "examples")
+private let logReadPractice = LogInspectionPractice(stage: .read, filename: "application.log")
+private let logFilterPractice = LogInspectionPractice(stage: .filter, filename: "application.log")
+private let logCountPractice = LogInspectionPractice(stage: .count, filename: "application.log")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -743,44 +746,35 @@ let standardCourse = Course(
                     emoji: "📊",
                     estimatedMinutes: 14,
                     content: .scenario(ScenarioLesson(
-                        setup: "本番サーバーのログファイルから、エラーを検出し、統計情報を取得します。",
+                        setup: "模擬サーバーの application.log から、エラーを見つけて件数を調べます。元のログは変更しません。",
                         goal: "grep と パイプを使ったログ解析",
                         steps: [
                             ScenarioStep(
-                                prompt: "application.log ファイルのすべての内容を表示します。",
-                                hint: "cat application.log",
-                                answer: "cat",
-                                options: [
-                                    CommandOption(label: "cat", command: "cat", icon: "doc.text"),
-                                    CommandOption(label: "less", command: "less", icon: "book"),
-                                    CommandOption(label: "tail", command: "tail", icon: "triangle.fill"),
-                                ],
-                                simulatedOutput: "[2024-01-15 10:23:45] INFO: Server started\n[2024-01-15 10:25:12] ERROR: Connection timeout\n[2024-01-15 10:26:33] ERROR: Database failed\n[2024-01-15 10:27:01] WARNING: Memory low"
+                                prompt: "まず短い application.log の全文を表示してください。何行がエラーか予想しながら読みましょう。",
+                                hint: "cat の後にログのファイル名を指定します。",
+                                answer: logReadPractice.command,
+                                options: [],
+                                simulatedOutput: logReadPractice.simulatedOutput,
+                                typedPractice: logReadPractice
                             ),
                             ScenarioStep(
-                                prompt: "ERROR ログの行だけを抽出します。",
-                                hint: "cat application.log | grep ERROR",
-                                answer: "grep",
-                                options: [
-                                    CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                                    CommandOption(label: "sed", command: "sed", icon: "pencil.and.outline"),
-                                    CommandOption(label: "awk", command: "awk", icon: "square.and.pencil"),
-                                ],
-                                simulatedOutput: "[2024-01-15 10:25:12] ERROR: Connection timeout\n[2024-01-15 10:26:33] ERROR: Database failed"
+                                prompt: "今見たログから ERROR の行だけを取り出します。cat の出力を | で grep に渡してください。",
+                                hint: "パイプの前でログを読み、後で grep と検索する文字を指定します。",
+                                answer: logFilterPractice.command,
+                                options: [],
+                                simulatedOutput: logFilterPractice.simulatedOutput,
+                                typedPractice: logFilterPractice
                             ),
                             ScenarioStep(
-                                prompt: "ERROR ログの件数をカウントします。",
-                                hint: "cat application.log | grep ERROR | wc -l",
-                                answer: "wc",
-                                options: [
-                                    CommandOption(label: "wc", command: "wc", icon: "sum"),
-                                    CommandOption(label: "sort", command: "sort", icon: "arrow.up.arrow.down"),
-                                    CommandOption(label: "cut", command: "cut", icon: "scissors"),
-                                ],
-                                simulatedOutput: "2"
+                                prompt: "先に ERROR だけへ絞り、最後にその行数を数えます。予想と結果を比較しましょう。",
+                                hint: "読み取り→grep による絞り込み→wc -l の順に | でつなぎます。",
+                                answer: logCountPractice.command,
+                                options: [],
+                                simulatedOutput: logCountPractice.simulatedOutput,
+                                typedPractice: logCountPractice
                             ),
                         ],
-                        finaleMessage: "✅ ログ解析のプロになりました！"
+                        finaleMessage: "✅ ログを読み、必要な行に絞り、件数まで確認しました"
                     ))
                 ),
                 Lesson(

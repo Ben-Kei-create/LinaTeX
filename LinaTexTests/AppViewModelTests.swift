@@ -197,3 +197,48 @@ extension AppViewModelTests {
         }
     }
 }
+
+
+extension AppViewModelTests {
+    @MainActor
+    func testTypedLogScenarioGradingAdvancesOnlyAfterCompleteValidCommands() async throws {
+        let suite = "LinaTeX-LogPipeline-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = AppViewModel(store: ProgressStore(defaults: defaults))
+        let lesson = try XCTUnwrap(comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons).first { $0.title == "ログ解析の実務シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected scenario") }
+        let wrongs = ["cat", "grep ERROR application.log", "cat application.log | wc -l"]
+        let corrects = ["cat application.log", "cat application.log|grep ERROR", "grep ERROR application.log | wc -l"]
+        XCTAssertEqual(scenario.steps.count, corrects.count)
+        for (index, step) in scenario.steps.enumerated() {
+            let startXP = vm.totalXP
+            vm.executeScenarioStep(step, enteredCommand: wrongs[index])
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .wrong)
+            XCTAssertEqual(vm.totalXP, startXP)
+            XCTAssertFalse(vm.isLessonCompleted(lesson))
+            vm.retry()
+            vm.executeScenarioStep(step, enteredCommand: corrects[index])
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .correct)
+            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: corrects[index]))
+            XCTAssertFalse(vm.isLessonCompleted(lesson))
+            if index < scenario.steps.count - 1 { vm.nextStep() }
+        }
+        vm.completeLesson(lesson)
+        XCTAssertTrue(vm.isLessonCompleted(lesson))
+        vm.resetLesson()
+
+        let legacySteps = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons).flatMap { item -> [ScenarioStep] in
+            if case .scenario(let legacy) = item.content { return legacy.steps.filter { $0.typedPractice == nil } }
+            return []
+        }
+        let legacy = try XCTUnwrap(legacySteps.first)
+        vm.executeScenarioStep(legacy, enteredCommand: legacy.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .correct)
+        XCTAssertEqual(vm.terminalOutput, legacy.simulatedOutput)
+    }
+}

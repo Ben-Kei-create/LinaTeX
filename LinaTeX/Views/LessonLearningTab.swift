@@ -222,11 +222,23 @@ enum LessonDialogue {
                        caution: "次の実践では、ガイドの例から学んだことを使い、今回の目的に合う操作を自分で選びます。必要ならヒントを利用できます。")
             }
         case .scenario(let scenario):
-            append(situation: scenario.setup, prompt: "ゴールは「\(scenario.goal)」。いきなり操作せず、確認と変更をどんな順番で進めるか考えましょう。",
-                   explanation: "状態を確認し、対象を決め、必要な操作だけ行い、結果を確認する。この順番を意識すると、問題の切り分けや誤操作の防止につながります。")
+            if let firstPractice = scenario.steps.first?.typedPractice, firstPractice is LogInspectionPractice {
+                append(situation: scenario.setup,
+                       prompt: "ログ全体の行数と、エラー行だけの件数は同じでしょうか？ 全文を読む・絞り込む・数える操作をどんな順番でつなげますか？",
+                       explanation: "パイプ | は直前の出力を次の入力に渡します。全文を読み、必要な行へ絞り、それを数える順でつなげれば目的の件数を求められます。元のログは変更しません。")
+            } else {
+                append(situation: scenario.setup, prompt: "ゴールは「\(scenario.goal)」。いきなり操作せず、確認と変更をどんな順番で進めるか考えましょう。",
+                       explanation: "状態を確認し、対象を決め、必要な操作だけ行い、結果を確認する。この順番を意識すると、問題の切り分けや誤操作の防止につながります。")
+            }
             for step in scenario.steps {
                 let count = result.count
-                addCommand(step.answer)
+                if step.typedPractice != nil {
+                    for segment in step.answer.split(separator: "|") {
+                        addCommand(String(segment))
+                    }
+                } else {
+                    addCommand(step.answer)
+                }
                 if result.count == count && commandTeachingNotes[commandKey(step.answer)] == nil {
                     append(situation: step.prompt, prompt: "この手順で確認したい情報・変更したい対象は何でしょう？",
                            explanation: "目的と対象を言葉にしてから選択肢を比較します。実践のヒントと模擬出力を使い、選んだ操作の結果を確かめます。")

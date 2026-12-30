@@ -527,6 +527,110 @@ struct ChangeDirectoryPractice: TypedPractice {
     }
 }
 
+/// Three independent, read-only stages over the same illustrative log. The
+/// pipe is only parsed as a delimiter between known tokens; no shell is invoked.
+struct LogInspectionPractice: TypedPractice {
+    enum Stage { case read, filter, count }
+    let stage: Stage
+    let filename: String
+    private let pattern = "ERROR"
+
+    var command: String {
+        switch stage {
+        case .read: return "cat \(filename)"
+        case .filter: return "cat \(filename) | grep \(pattern)"
+        case .count: return "cat \(filename) | grep \(pattern) | wc -l"
+        }
+    }
+    var inputStructure: String {
+        switch stage {
+        case .read: return "コマンド → ファイル名"
+        case .filter: return "読み取りコマンド | 絞り込みコマンド"
+        case .count: return "読み取り | 絞り込み | 行数を数える"
+        }
+    }
+    var reflectionPrompt: String {
+        switch stage {
+        case .read: return "ファイル名だけを見ても、ログに何が記録されたか分かりますか？"
+        case .filter: return "全文ではなく必要な行だけを取り出すには、読み取り結果をどう渡しますか？"
+        case .count: return "全ログの行数と、エラー行だけの件数は同じでしょうか？"
+        }
+    }
+    var reflectionExplanation: String {
+        switch stage {
+        case .read: return "短いログなら cat で全文を確認できます。内容は変更されません。"
+        case .filter: return "パイプ | は前のコマンドの出力を次の入力へ渡します。grep で一致する行だけに絞れます。"
+        case .count: return "先に対象を絞り、次に wc -l で改行数（今回、各行が改行で終わるため行数と同じ）を数えます。"
+        }
+    }
+    private var lines: [String] {
+        ["10:23 INFO: Server started", "10:25 ERROR: Connection timeout",
+         "10:26 ERROR: Database failed", "10:27 WARNING: Memory low",
+         "10:30 INFO: Recovered"]
+    }
+    private var matched: [String] { lines.filter { $0.contains(pattern) } }
+
+    var simulatedOutput: String {
+        let result: String
+        let confirmation: String
+        switch stage {
+        case .read:
+            result = lines.joined(separator: "\n")
+            confirmation = "ログ全体を読みました。エラーが何件あるか予想してみましょう。"
+        case .filter:
+            result = matched.joined(separator: "\n")
+            confirmation = "ERROR を含む行だけが次の処理に渡ります。"
+        case .count:
+            result = String(matched.count)
+            confirmation = "全 \(lines.count) 行のうち、ERROR は \(matched.count) 行です。元ログは変更していません。"
+        }
+        return "user@linux$ \(command)\n\(result)\n[模擬確認] \(confirmation)"
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let stages = input.split(separator: "|", omittingEmptySubsequences: false).map {
+            normalizedCommandLine(String($0)).split(separator: " ").map(String.init)
+        }
+        guard stages.allSatisfy({ !$0.isEmpty }) else { return "パイプの前後には、それぞれ実行したいコマンドを指定してください。" }
+        let read = ["cat", filename]
+        let filter = ["grep", pattern]
+        let count = ["wc", "-l"]
+        func unquoted(_ tokens: [String]) -> [String] { tokens.map(practiceToken) }
+        let tokens = stages.map(unquoted)
+        if tokens.contains(where: { $0.contains(where: { $0.contains(">") || $0.contains(";") || $0.contains("&") }) }) {
+            return "この練習はログを変更しない読み取り操作です。リダイレクトや複数コマンドの連結は使わず、指定されたパイプだけを使いましょう。"
+        }
+        switch stage {
+        case .read:
+            if tokens == [read] { return nil }
+            if tokens.first?.first == "ls" { return "ls は名前の一覧です。ログの内容を表示するには別の操作が必要です。" }
+            if tokens.first?.first == "tail" || tokens.first?.first == "head" { return "head/tail は通常一部の行を表示します。今回は短いログの全文を読み取りましょう。" }
+            if tokens.first == ["cat"] { return "読む対象のファイル名を指定してください。cat 単独では標準入力を読み取ります。" }
+            return "今回は \(filename) の全文を読む操作だけを指定しましょう。"
+        case .filter:
+            if tokens == [read, filter] { return nil }
+            if tokens == [["grep", pattern, filename]] {
+                return "この grep でも同じ結果を取得できます。今回はパイプで読み取り結果を渡す練習なので、cat と grep を | でつなぎましょう。"
+            }
+            if tokens == [read] { return "全行を読み取れますが、まだ絞り込んでいません。パイプの後に検索操作を追加しましょう。" }
+            if tokens.count == 2 && tokens[0] == read && tokens[1].first == "grep" {
+                return "grep の検索文字は大文字の ERROR です。前のコマンドから入力が渡るため、ここではファイル名を再指定しません。"
+            }
+            return "まず \(filename) を読み、パイプの後に ERROR に一致する行を探す操作を指定しましょう。"
+        case .count:
+            if tokens == [read, filter, count] || tokens == [["grep", pattern, filename], count] { return nil }
+            if tokens == [read, count] || tokens == [["wc", "-l", filename]] {
+                return "それでは全ログの行数になります。エラー行の件数が必要なので、wc の前に ERROR で絞り込みましょう。"
+            }
+            if tokens == [read, filter] { return "必要な行に絞れました。次はパイプで数える操作へ渡しましょう。" }
+            if tokens.last?.first == "wc" && tokens.last != count {
+                return "wc の -w は単語数、-c はバイト数です。今回は改行を数える -l を指定し、絞り込んだ入力を受け取ります。"
+            }
+            return "読み取り→ERROR で絞り込み→wc -l の順に出力をパイプでつなぎましょう。"
+        }
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String
@@ -548,6 +652,7 @@ struct ScenarioStep: Identifiable {
     let answer: String
     let options: [CommandOption]
     let simulatedOutput: String
+    var typedPractice: (any TypedPractice)? = nil
 }
 
 struct QuizLesson {

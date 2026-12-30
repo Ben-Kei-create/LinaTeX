@@ -203,16 +203,22 @@ class AppViewModel: ObservableObject {
         guard !enteredCommand.isEmpty, !isTyping, !isExecuting, currentLessonState == .waiting else { return }
 
         isExecuting = true
+        let sessionID = typingSessionID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if step.typedPractice != nil && self.typingSessionID != sessionID { return }
             let trimmed = normalizedCommandLine(enteredCommand)
-            if trimmed == normalizedCommandLine(step.answer) {
+            let practiceError = step.typedPractice?.errorMessage(for: trimmed)
+            let correct = step.typedPractice != nil
+                ? practiceError == nil
+                : trimmed == normalizedCommandLine(step.answer)
+            if correct {
                 self.currentLessonState = .correct
-                self.terminalOutput = step.simulatedOutput
+                self.terminalOutput = step.typedPractice?.simulatedOutput(for: trimmed) ?? step.simulatedOutput
                 self.addXP(30)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             } else {
                 self.currentLessonState = .wrong
-                let hint = self.generateHint(for: trimmed, expectedAnswer: step.answer)
+                let hint = practiceError.map { "❌ " + $0 } ?? self.generateHint(for: trimmed, expectedAnswer: step.answer)
                 self.terminalOutput = hint
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             }

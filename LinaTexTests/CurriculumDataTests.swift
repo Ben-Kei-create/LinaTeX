@@ -400,3 +400,53 @@ extension CurriculumDataTests {
         XCTAssertTrue(cd.simulatedOutput(for: "cd ./examples").contains("$ cd ./examples"))
     }
 }
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testLogScenarioRequiresCompleteReadFilterAndCountPipelines() throws {
+        let all = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let lesson = try XCTUnwrap(all.first { $0.title == "ログ解析の実務シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected log scenario") }
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let typedSteps = all.flatMap { item -> [ScenarioStep] in
+            if case .scenario(let scenario) = item.content { return scenario.steps.filter { $0.typedPractice != nil } }
+            return []
+        }
+        XCTAssertEqual(typedSteps.count, 3)
+        let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
+        for (step, practice) in zip(scenario.steps, practices) {
+            XCTAssertEqual(step.answer, practice.command)
+            XCTAssertTrue(step.options.isEmpty)
+            XCTAssertNil(practice.errorMessage(for: practice.command))
+            XCTAssertNotNil(practice.errorMessage(for: practice.command + "; ls"))
+            XCTAssertNotNil(practice.errorMessage(for: practice.command + " > application.log"))
+        }
+        // The earlier guide already contained these three commands; keep its four turns.
+        let guide = LessonDialogue.turns(for: lesson)
+        XCTAssertEqual(guide.count, 4)
+        XCTAssertTrue(guide[0].explanation.contains("パイプ"))
+        for practice in practices {
+            XCTAssertFalse(guide.contains { $0.example?.contains(practice.command) == true })
+        }
+
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "cat")).contains("標準入力"))
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "tail application.log")).contains("一部"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("INFO: Recovered"))
+
+        XCTAssertNil(practices[1].errorMessage(for: "cat application.log|grep 'ERROR'"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "grep ERROR application.log")).contains("同じ結果"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "cat application.log")).contains("まだ絞り込んでいません"))
+        XCTAssertFalse(practices[1].simulatedOutput.contains("INFO"))
+        XCTAssertFalse(practices[1].simulatedOutput.contains("WARNING"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("ERROR: Connection timeout"))
+
+        XCTAssertNil(practices[2].errorMessage(for: "grep ERROR application.log | wc -l"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "cat application.log | wc -l")).contains("全ログ"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "cat application.log | grep ERROR | wc -w")).contains("単語数"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("\n2\n"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("全 5 行"))
+        XCTAssertTrue(practices[2].simulatedOutput(for: "grep ERROR application.log | wc -l").contains("$ grep ERROR application.log | wc -l"))
+    }
+}

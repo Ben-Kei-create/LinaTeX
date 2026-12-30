@@ -14,6 +14,7 @@ struct ScenarioLessonViewImpl: View {
     @State private var selectedArgument: String?
     @State private var showCompletion = false
     @State private var isCompletingStep = false
+    @FocusState private var commandFocused: Bool
 
     private var currentStep: ScenarioStep {
         scenario.steps[currentStepIndex]
@@ -24,7 +25,8 @@ struct ScenarioLessonViewImpl: View {
     }
 
     private var argumentChoices: [String] {
-        meaningfulArgumentChoices(options: currentStep.options, answer: currentStep.answer)
+        guard currentStep.typedPractice == nil else { return [] }
+        return meaningfulArgumentChoices(options: currentStep.options, answer: currentStep.answer)
     }
 
     private var automaticArgument: String? {
@@ -32,7 +34,8 @@ struct ScenarioLessonViewImpl: View {
     }
 
     private var terminalInput: String {
-        terminalCommandLine(
+        if currentStep.typedPractice != nil { return vm.userInput }
+        return terminalCommandLine(
             command: vm.userInput,
             argument: selectedArgument,
             fallbackArgument: automaticArgument
@@ -83,19 +86,60 @@ struct ScenarioLessonViewImpl: View {
                 input: terminalInput,
                 output: vm.terminalOutput,
                 state: vm.currentLessonState,
-                minHeight: 112
+                minHeight: 112,
+                isTypedInput: currentStep.typedPractice != nil
             )
 
-            CommandChoiceSection(
-                title: "選択肢",
-                options: currentStep.options,
-                selectedCommand: vm.userInput,
-                accentColor: course.level.modernColor,
-                isDisabled: vm.currentLessonState != .waiting || vm.isTyping || isCompletingStep
-            ) { option in
-                let impact = UIImpactFeedbackGenerator(style: .medium)
-                impact.impactOccurred()
-                vm.selectCommandText(option.command)
+            if let practice = currentStep.typedPractice {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("コマンドを組み立てる")
+                        .font(.headline)
+                        .foregroundColor(ModernTheme.textPrimary)
+                    Text(practice.inputStructure)
+                        .font(.subheadline)
+                        .foregroundColor(ModernTheme.textSecondary)
+                    TextField("コマンドを入力", text: $vm.userInput)
+                        .font(.system(.body, design: .monospaced))
+                        .keyboardType(.asciiCapable)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .focused($commandFocused)
+                        .disabled(vm.currentLessonState != .waiting || vm.isExecuting || isCompletingStep)
+                        .onSubmit {
+                            commandFocused = false
+                            vm.executeScenarioStep(currentStep, enteredCommand: terminalInput)
+                        }
+                        .padding(12)
+                        .frame(minHeight: 48)
+                        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(ModernTheme.border))
+                        .accessibilityLabel("シナリオ実践コマンド入力")
+                    DisclosureGroup("ヒントを見る") {
+                        Text(currentStep.hint)
+                            .font(.subheadline)
+                            .foregroundColor(ModernTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8)
+                    }
+                    Text("模擬ログのみを利用します。実際の端末やファイルは操作しません。")
+                        .font(.caption)
+                        .foregroundColor(ModernTheme.textSecondary)
+                }
+                .id(currentStepIndex)
+            } else {
+                CommandChoiceSection(
+                    title: "選択肢",
+                    options: currentStep.options,
+                    selectedCommand: vm.userInput,
+                    accentColor: course.level.modernColor,
+                    isDisabled: vm.currentLessonState != .waiting || vm.isTyping || isCompletingStep
+                ) { option in
+                    let impact = UIImpactFeedbackGenerator(style: .medium)
+                    impact.impactOccurred()
+                    vm.selectCommandText(option.command)
+                }
+
             }
 
             if !argumentChoices.isEmpty {
@@ -119,8 +163,13 @@ struct ScenarioLessonViewImpl: View {
                     ) {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
+                        let previous = vm.userInput
                         selectedArgument = nil
                         vm.retry()
+                        if currentStep.typedPractice != nil {
+                            vm.userInput = previous
+                            commandFocused = true
+                        }
                     }
                 }
 
@@ -143,6 +192,7 @@ struct ScenarioLessonViewImpl: View {
                     ) {
                         let impact = UIImpactFeedbackGenerator(style: .heavy)
                         impact.impactOccurred()
+                        commandFocused = false
                         vm.executeScenarioStep(currentStep, enteredCommand: terminalInput)
                     }
                 }
@@ -155,6 +205,9 @@ struct ScenarioLessonViewImpl: View {
             currentStepIndex = 0
             selectedArgument = nil
             isCompletingStep = false
+        }
+        .onDisappear {
+            if currentStep.typedPractice != nil { vm.cancelTypedPracticeExecution() }
         }
         .overlay(
             showCompletion ? SuccessOverlayView {
