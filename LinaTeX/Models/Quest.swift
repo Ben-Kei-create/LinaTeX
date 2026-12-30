@@ -631,6 +631,87 @@ struct LogInspectionPractice: TypedPractice {
     }
 }
 
+struct IdentityPractice: TypedPractice {
+    let username: String
+    let uid: Int
+    let group: String
+    let groupID: Int
+    var command: String { "id" }
+    var inputStructure: String { "コマンド（ユーザー名は指定しない）" }
+    var reflectionPrompt: String { "共有フォルダに入れないとき、自分のユーザー名だけでアクセス権を判断できるでしょうか？" }
+    var reflectionExplanation: String { "ユーザーID、主グループID、補助グループを知ると、権限の調査が進みます。ただし所属しているだけではアクセス可能とは限らず、対象の権限や ACL も確認が必要です。" }
+    var simulatedOutput: String {
+        """
+        user@linux$ \(command)
+        uid=\(uid)(\(username)) gid=\(uid)(\(username)) groups=\(uid)(\(username)),\(groupID)(\(group))
+        [模擬確認] 現在のユーザーと主グループ、補助グループ \(group) が分かりました。アカウント設定は変更していません。
+        """
+    }
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "現在の利用者情報を調べるコマンドを入力してください。" }
+        if verb == "whoami" { return "whoami は利用者名だけを表示します。今回は数値の UID・GID と所属グループも調べます。" }
+        if verb == "groups" { return "groups はグループ名の一覧を表示しますが、利用者の UID や主グループの GID も必要です。" }
+        if verb == "ls" { return "ls -l はファイル側の所有者や権限を表示します。今回は利用者自身がどのグループに属すかの確認です。" }
+        if verb == "sudo" || verb == "su" { return "利用者や権限を切り替える必要はありません。現在の利用者をそのまま調査します。" }
+        guard verb == "id" else { return "現在の UID・GID・所属グループを一度に確認する操作を選びましょう。" }
+        if parts == ["id"] { return nil }
+        if parts == ["id", "-u"] { return "-u では UID だけになります。今回は GID と所属グループも表示しましょう。" }
+        if parts == ["id", "-g"] || parts == ["id", "-G"] { return "グループだけでなく UID も必要です。今回はオプションなしで確認します。" }
+        return "今回は現在の利用者全体の情報が必要です。利用者名や絞り込み用オプションは指定しなくて構いません。"
+    }
+}
+
+/// Numeric Unix permission bits in an in-memory fixture, not a real chmod.
+struct PermissionPractice: TypedPractice {
+    let filename: String
+    private let before = "640"
+    private let target = "750"
+    var command: String { "chmod \(target) \(filename)" }
+    var inputStructure: String { "コマンド → 権限の数値（所有者・グループ・その他） → ファイル名" }
+    var reflectionPrompt: String { "チームだけでスクリプトを実行し、チーム外の人には読ませたくない場合、全員に書き込み権限を与えてよいでしょうか？" }
+    var reflectionExplanation: String { "読み4、書き2、実行1を所有者・グループ・その他に分けて設定します。作業に必要な権限だけを与え、設定後は ls -l でビットを確認しましょう。" }
+
+    private func permissionText(_ mode: String) -> String {
+        mode.compactMap { $0.wholeNumberValue }.map { value in
+            (value & 4 != 0 ? "r" : "-") + (value & 2 != 0 ? "w" : "-") + (value & 1 != 0 ? "x" : "-")
+        }.joined()
+    }
+    var simulatedOutput: String {
+        // Illustrate change from rw-r----- to rwxr-x---; keep contents unchanged.
+        let oldMode = before
+        let updatedMode = target
+        return """
+        user@linux$ ls -l \(filename)
+        -\(permissionText(oldMode)) 1 learner qa 128 Dec 30 10:00 \(filename)
+        user@linux$ \(command)
+        user@linux$ ls -l \(filename)
+        -\(permissionText(updatedMode)) 1 learner qa 128 Dec 30 10:00 \(filename)
+        [模擬確認] 所有者は読み書き実行、グループは読み実行、その他は権限なし。所有者・内容は変更していません。
+        """
+    }
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "ファイルの権限を設定するコマンドを入力してください。" }
+        if verb == "chown" || verb == "chgrp" { return "所有者や所属グループそのものは変えません。今回は読み書き実行の権限だけを調整します。" }
+        if verb == "ls" { return "ls -l は現在の権限を確認する操作です。権限を変更する操作と区別しましょう。" }
+        if verb == "sudo" { return "この模擬ファイルは自分が所有しています。管理者権限を使う必要はありません。" }
+        guard verb == "chmod" else { return "ファイル内容や所有者ではなく、アクセス権限を変更する操作を選びましょう。" }
+        guard parts.count == 3 else { return "権限の数値と対象ファイルの2つを順に指定しましょう。今回は再帰変更や追加オプションは不要です。" }
+        if parts[1] == filename { return "権限とファイル名の順番が逆です。先に権限、次にファイル名を指定します。" }
+        guard parts[2] == filename else { return "変更対象は \(filename) です。別のファイルを変更しないよう名前を確認しましょう。" }
+        let mode = parts[1]
+        if [target, "0" + target, "u=rwx,g=rx,o="].contains(mode) { return nil }
+        if mode == "u+x" || mode == "+x" || mode == "a+x" { return "実行権限を追加するだけでは、現在の読み書き権限次第で必要な設定になりません。所有者・グループ・その他の権限を明示します。" }
+        let digits = mode.count == 4 && mode.hasPrefix("0") ? String(mode.dropFirst()) : mode
+        if digits.count == 3 && digits.allSatisfy({ "01234567".contains($0) }) {
+            let actual = permissionText(digits)
+            return "その数値では \(actual) になります。必要なのは所有者が rwx、グループが r-x、その他が --- です。読み4・書き2・実行1を足し、3桁を再計算しましょう。"
+        }
+        return "今回は所有者・グループ・その他の権限を3桁の8進数で指定します。各桁は0〜7です。"
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

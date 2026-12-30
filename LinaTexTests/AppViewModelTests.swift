@@ -173,6 +173,8 @@ extension AppViewModelTests {
             ("sed - テキスト置換クエスト", "sed 's/staging/production/' routing.conf", "sed s/staging/production/g routing.conf"),
             ("pwd - 現在位置クエスト", "pwd examples", "pwd -P"),
             ("cd - ナビゲーションクエスト", "cd ..", "cd ./examples"),
+            ("ユーザー情報の確認", "id -u", "id"),
+            ("chmod - 権限設定クエスト", "chmod 777 audit.sh", "chmod 0750 audit.sh"),
         ]
         for (title, wrong, correct) in samples {
             let lesson = try XCTUnwrap(lessons.first { $0.title == title })

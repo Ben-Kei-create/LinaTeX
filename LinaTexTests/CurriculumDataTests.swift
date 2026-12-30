@@ -290,7 +290,7 @@ extension CurriculumDataTests {
             guard case .quest(let quest) = lesson.content, quest.typedPractice != nil else { return nil }
             return (lesson, quest)
         }
-        XCTAssertEqual(typed.count, 8)
+        XCTAssertEqual(typed.count, 10)
         for (lesson, quest) in typed {
             let practice = try XCTUnwrap(quest.typedPractice)
             XCTAssertEqual(quest.answer, practice.command)
@@ -299,12 +299,12 @@ extension CurriculumDataTests {
             if quest.answer.contains(" ") {
                 XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { $0.example?.contains(quest.answer) == true })
             } else {
-                // pwd genuinely has no required arguments; the new practice reveals its
-                // concrete location only after correct input, never in the guide.
-                XCTAssertEqual(quest.answer, "pwd")
+                // pwd and id genuinely have no required arguments; their fixture output
+                // is revealed after correct input, never in the guide.
+                XCTAssertTrue(["pwd", "id"].contains(quest.answer))
+                let hidden = quest.answer == "pwd" ? "/home/learner/workshop" : "uid=1001(learner)"
                 XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { turn in
-                    turn.explanation.contains("/home/learner/workshop") ||
-                    turn.example?.contains("/home/learner/workshop") == true
+                    turn.explanation.contains(hidden) || turn.example?.contains(hidden) == true
                 })
             }
             XCTAssertNil(practice.errorMessage(for: quest.answer))
@@ -448,5 +448,40 @@ extension CurriculumDataTests {
         XCTAssertTrue(practices[2].simulatedOutput.contains("\n2\n"))
         XCTAssertTrue(practices[2].simulatedOutput.contains("全 5 行"))
         XCTAssertTrue(practices[2].simulatedOutput(for: "grep ERROR application.log | wc -l").contains("$ grep ERROR application.log | wc -l"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testIdentityAndLeastPrivilegePracticeFeedbackAndPermissionBits() throws {
+        let identity = IdentityPractice(username: "learner", uid: 1001, group: "qa", groupID: 1200)
+        XCTAssertNil(identity.errorMessage(for: "id"))
+        XCTAssertTrue(try XCTUnwrap(identity.errorMessage(for: "whoami")).contains("UID"))
+        XCTAssertTrue(try XCTUnwrap(identity.errorMessage(for: "groups")).contains("GID"))
+        XCTAssertTrue(try XCTUnwrap(identity.errorMessage(for: "id -u")).contains("UID だけ"))
+        XCTAssertNotNil(identity.errorMessage(for: "id -G"))
+        XCTAssertNotNil(identity.errorMessage(for: "sudo id"))
+        XCTAssertTrue(identity.simulatedOutput.contains("uid=1001(learner) gid=1001(learner)"))
+        XCTAssertTrue(identity.simulatedOutput.contains("groups=1001(learner),1200(qa)"))
+        XCTAssertTrue(identity.reflectionExplanation.contains("ACL"))
+
+        let permission = PermissionPractice(filename: "audit.sh")
+        for input in ["chmod 750 audit.sh", "chmod 0750 audit.sh", "chmod u=rwx,g=rx,o= audit.sh"] {
+            XCTAssertNil(permission.errorMessage(for: input), input)
+            XCTAssertTrue(permission.simulatedOutput(for: input).contains("$ " + input))
+        }
+        XCTAssertTrue(try XCTUnwrap(permission.errorMessage(for: "chmod 777 audit.sh")).contains("rwxrwxrwx"))
+        XCTAssertTrue(try XCTUnwrap(permission.errorMessage(for: "chmod 755 audit.sh")).contains("rwxr-xr-x"))
+        XCTAssertTrue(try XCTUnwrap(permission.errorMessage(for: "chmod 700 audit.sh")).contains("rwx------"))
+        XCTAssertTrue(try XCTUnwrap(permission.errorMessage(for: "chmod 640 audit.sh")).contains("rw-r-----"))
+        XCTAssertTrue(try XCTUnwrap(permission.errorMessage(for: "chmod u+x audit.sh")).contains("追加するだけ"))
+        XCTAssertTrue(try XCTUnwrap(permission.errorMessage(for: "chmod audit.sh 750")).contains("逆"))
+        XCTAssertNotNil(permission.errorMessage(for: "chmod 888 audit.sh"))
+        XCTAssertNotNil(permission.errorMessage(for: "chmod 750 other.sh"))
+        XCTAssertNotNil(permission.errorMessage(for: "chmod -R 750 audit.sh"))
+        XCTAssertNotNil(permission.errorMessage(for: "chmod 750 audit.sh; ls"))
+        XCTAssertTrue(permission.simulatedOutput.contains("-rw-r----- 1 learner qa 128"))
+        XCTAssertTrue(permission.simulatedOutput.contains("-rwxr-x--- 1 learner qa 128"))
     }
 }

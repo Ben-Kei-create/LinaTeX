@@ -16,6 +16,8 @@ private let enterExamplePractice = ChangeDirectoryPractice(currentPath: "/home/l
 private let logReadPractice = LogInspectionPractice(stage: .read, filename: "application.log")
 private let logFilterPractice = LogInspectionPractice(stage: .filter, filename: "application.log")
 private let logCountPractice = LogInspectionPractice(stage: .count, filename: "application.log")
+private let teamIdentityPractice = IdentityPractice(username: "learner", uid: 1001, group: "qa", groupID: 1200)
+private let teamPermissionPractice = PermissionPractice(filename: "audit.sh")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -853,17 +855,14 @@ let standardCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 8,
                     content: .quest(QuestLesson(
-                        scenario: "あなたが deploy.sh という自動デプロイスクリプトを作成しました。所有者は実行可能にし、グループと他のユーザーには読み実行権限を与える必要があります。",
-                        prompt: "deploy.sh に 755 権限を設定して、全員が実行可能にするコマンドは？",
-                        hint: "chmod 755 deploy.sh で権限を設定します。755 = 所有者rwx, グループr-x, 他r-x",
-                        answer: "chmod",
-                        options: [
-                            CommandOption(label: "chmod", command: "chmod", icon: "lock.open"),
-                            CommandOption(label: "chown", command: "chown", icon: "person.fill"),
-                            CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                        ],
-                        simulatedOutput: "user@linux:~$ chmod 755 deploy.sh\nuser@linux:~$ ls -l deploy.sh\n-rwxr-xr-x  1 user group  1234 Jan 15 10:00 deploy.sh",
-                        successMessage: "✅ スクリプトが実行可能な状態になりました"
+                        scenario: "あなたが所有する audit.sh は QA チームで使う確認スクリプトです。現在の権限は rw-r-----（640）。所有者は読み書き実行、所属グループ qa は読み実行、チーム外の人は権限なしにします。",
+                        prompt: "読み4・書き2・実行1を使って3桁の権限を考え、audit.sh の権限を設定する完全なコマンドを入力してください。所有者とファイル内容は変更しません。",
+                        hint: "chmod の後に、所有者・グループ・その他の順で各権限の合計を並べた数値、次にファイル名を指定します。",
+                        answer: teamPermissionPractice.command,
+                        options: [],
+                        simulatedOutput: teamPermissionPractice.simulatedOutput,
+                        successMessage: "✅ 必要なチームだけに実行権限を設定しました",
+                        typedPractice: teamPermissionPractice
                     ))
                 ),
                 Lesson(
@@ -1327,17 +1326,14 @@ let expertCourse1 = Course(
                     emoji: "🔍",
                     estimatedMinutes: 10,
                     content: .quest(QuestLesson(
-                        scenario: "現在のユーザー情報を確認する必要があります。",
-                        prompt: "現在のユーザーID、グループID、所属グループを確認するコマンドは？",
-                        hint: "id コマンドを使用します",
-                        answer: "id",
-                        options: [
-                            CommandOption(label: "id", command: "id", icon: "person.crop.circle"),
-                            CommandOption(label: "whoami", command: "whoami", icon: "person.fill"),
-                            CommandOption(label: "groups", command: "groups", icon: "person.2.fill"),
-                        ],
-                        simulatedOutput: "uid=1000(user) gid=1000(user) groups=1000(user),4(adm),27(sudo)",
-                        successMessage: "✅ ユーザー情報が確認できました"
+                        scenario: "QA チームの共有フォルダに入れない原因を調べます。まず現在の利用者の UID、主グループの GID、補助グループをすべて確認します。アカウント設定は変更しません。",
+                        prompt: "現在の利用者情報を一度に表示するコマンドを入力してください。利用者名はまだ分かっていません。",
+                        hint: "ユーザーID・グループID・所属グループを確認する操作を、引数やオプションなしで使います。",
+                        answer: teamIdentityPractice.command,
+                        options: [],
+                        simulatedOutput: teamIdentityPractice.simulatedOutput,
+                        successMessage: "✅ 変更前に利用者と所属グループを確認しました",
+                        typedPractice: teamIdentityPractice
                     ))
                 ),
                 Lesson(
