@@ -175,6 +175,8 @@ extension AppViewModelTests {
             ("cd - ナビゲーションクエスト", "cd ..", "cd ./examples"),
             ("ユーザー情報の確認", "id -u", "id"),
             ("chmod - 権限設定クエスト", "chmod 777 audit.sh", "chmod 0750 audit.sh"),
+            ("SSH - リモート接続クエスト", "ssh lab.example.test", "ssh -l trainee lab.example.test"),
+            ("curl - API データ取得クエスト", "curl -I https://api.example.test/status", "curl --include https://api.example.test/status"),
         ]
         for (title, wrong, correct) in samples {
             let lesson = try XCTUnwrap(lessons.first { $0.title == title })

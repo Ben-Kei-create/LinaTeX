@@ -712,6 +712,95 @@ struct PermissionPractice: TypedPractice {
     }
 }
 
+/// Illustrative SSH handshake with a preverified fictional host. No transport,
+/// credentials, keys or real connection are ever requested or used.
+struct SSHLoginPractice: TypedPractice {
+    let username: String
+    let hostname: String
+    var command: String { "ssh \(username)@\(hostname)" }
+    var inputStructure: String { "コマンド → ユーザー名@接続先" }
+    var reflectionPrompt: String { "遠くのサーバーで作業する前に、接続先と利用者名を確かめずにログインしてよいでしょうか？" }
+    var reflectionExplanation: String { "SSH で暗号化されたリモートシェルを使います。その前に接続先、利用者、正当なホスト鍵を確認し、認証情報を安全に扱います。未知の鍵を無条件に承認しないことが大切です。" }
+    var simulatedOutput: String {
+        """
+        local@linux$ \(command)
+        [模擬] 登録済みホスト鍵と一致
+        [模擬] 認証成功（認証情報は入力していません）
+        \(username)@\(hostname):~$
+        [模擬確認] プロンプトが接続先に変わりました。ここからリモートシェルで作業できる状態を表します。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "接続するためのコマンドを入力してください。" }
+        if verb == "telnet" { return "telnet は通常通信を暗号化しません。認証や遠隔操作には暗号化された SSH を使います。" }
+        if verb == "curl" || verb == "wget" || verb == "ftp" { return "データの取得・転送ではなく、遠隔でシェルを使うための接続を選びます。" }
+        if verb == "ping" { return "ping は通信の到達性を調べるものです。ログインしてシェルを使うことはできません。" }
+        guard verb == "ssh" else { return "認証を伴う暗号化された遠隔シェルに接続する操作を選びましょう。" }
+        let args = Array(parts.dropFirst())
+        let target = username + "@" + hostname
+        if args == [target] || args == ["-l", username, hostname] || args == ["-p", "22", target] { return nil }
+        if args.contains(where: { $0.lowercased().contains("stricthostkeychecking") || $0.lowercased().contains("userknownhostsfile") }) {
+            return "ホスト鍵の検証を変えるオプションは不要です。未知のホスト鍵は無条件に承認せず、管理者から確認済みの情報と照合します。"
+        }
+        if args.isEmpty || args == [hostname] || args == [username] {
+            return "利用者名と接続先が必要です。user@host の形で、どの利用者としてどのサーバーに入るかを明示しましょう。"
+        }
+        if args.count == 1 && args[0].contains("@") {
+            let address = args[0].split(separator: "@", omittingEmptySubsequences: false).map(String.init)
+            if address.count == 2 && address[0] != username { return "認可された利用者は \(username) です。別の利用者では接続しません。" }
+            if address.count == 2 && address[1] != hostname { return "接続先は \(hostname) です。別のホストへ誤って接続しないように名前を確認してください。" }
+        }
+        return "この模擬環境では標準ポート22の \(hostname) に \(username) として接続します。追加操作や認証情報の入力は不要です。"
+    }
+}
+
+/// A mock read-only HTTP response; no URL is dereferenced.
+struct HTTPStatusPractice: TypedPractice {
+    let endpoint: String
+    var command: String { "curl -i \(endpoint)" }
+    var inputStructure: String { "コマンド → ヘッダーも表示するオプション → URL" }
+    var reflectionPrompt: String { "JSON の本文が返ったように見えても、API の成功を判断するにはどんな追加情報が必要でしょうか？" }
+    var reflectionExplanation: String { "HTTP ステータスや Content-Type を確認すると、レスポンスの結果や形式が分かります。curl -i は本文とヘッダーの両方を表示できます。-I は通常 HEAD リクエストで本文を得ません。" }
+    var simulatedOutput: String {
+        """
+        local@linux$ \(command)
+        HTTP/1.1 200 OK
+        Content-Type: application/json
+
+        {"state":"ready","items":3}
+        [模擬確認] HTTP 200 と JSON 本文を確認しました。実際のネットワーク通信やデータ変更は行っていません。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "HTTP の応答を確認するコマンドを入力してください。" }
+        if verb == "ssh" { return "SSH は遠隔シェルの接続です。HTTP のレスポンスを取得する操作とは違います。" }
+        if verb == "ping" { return "ping は到達性を確認しますが、HTTP ステータスや JSON 本文は確認できません。" }
+        if verb == "wget" { return "wget でもデータ取得はできますが、今回は保存せず curl でヘッダーと本文を一度に確認する練習です。" }
+        guard verb == "curl" else { return "HTTP レスポンスの取得と表示を行う操作を選びましょう。" }
+        let args = Array(parts.dropFirst())
+        if args.contains("-I") || args.contains("--head") { return "-I は HEAD リクエストです。通常は本文が返りません。今回は小文字の -i でヘッダーと本文を確認します。" }
+        if args.contains(where: { ["-o", "--output", "-O", "--remote-name"].contains($0) || $0.contains(">") }) {
+            return "今回は端末で確認するだけで保存しません。出力先の指定やリダイレクトは不要です。"
+        }
+        if args.contains(where: { ["-d", "--data", "-F", "--form", "POST", "PUT", "PATCH", "DELETE"].contains($0) }) {
+            return "今回は読み取りの GET だけで十分です。データ送信や更新用のメソッドを指定しないようにしましょう。"
+        }
+        let valid = [
+            ["-i", endpoint], ["--include", endpoint],
+            [endpoint, "-i"], [endpoint, "--include"],
+            ["-i", "-X", "GET", endpoint], ["-X", "GET", "-i", endpoint]
+        ]
+        if valid.contains(args) { return nil }
+        if args == [endpoint] { return "curl URL だけでは通常本文のみが表示されます。今回はステータスや Content-Type も確認するため、ヘッダー表示を指定しましょう。" }
+        if !args.contains(endpoint) { return "今回の模擬 API は \(endpoint) です。URL を正確に指定しましょう。" }
+        return "この練習ではヘッダーと本文を表示する GET を使います。小文字の -i（または --include）と URL を指定しましょう。"
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

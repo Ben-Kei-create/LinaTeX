@@ -290,7 +290,7 @@ extension CurriculumDataTests {
             guard case .quest(let quest) = lesson.content, quest.typedPractice != nil else { return nil }
             return (lesson, quest)
         }
-        XCTAssertEqual(typed.count, 10)
+        XCTAssertEqual(typed.count, 12)
         for (lesson, quest) in typed {
             let practice = try XCTUnwrap(quest.typedPractice)
             XCTAssertEqual(quest.answer, practice.command)
@@ -483,5 +483,43 @@ extension CurriculumDataTests {
         XCTAssertNotNil(permission.errorMessage(for: "chmod 750 audit.sh; ls"))
         XCTAssertTrue(permission.simulatedOutput.contains("-rw-r----- 1 learner qa 128"))
         XCTAssertTrue(permission.simulatedOutput.contains("-rwxr-x--- 1 learner qa 128"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testMockRemoteAccessAndHTTPStatusPractice() throws {
+        let ssh = SSHLoginPractice(username: "trainee", hostname: "lab.example.test")
+        for input in ["ssh trainee@lab.example.test", "ssh -l trainee lab.example.test", "ssh -p 22 trainee@lab.example.test"] {
+            XCTAssertNil(ssh.errorMessage(for: input), input)
+            XCTAssertTrue(ssh.simulatedOutput(for: input).contains("$ " + input))
+        }
+        XCTAssertTrue(try XCTUnwrap(ssh.errorMessage(for: "telnet lab.example.test")).contains("暗号化"))
+        XCTAssertTrue(try XCTUnwrap(ssh.errorMessage(for: "ssh lab.example.test")).contains("利用者名"))
+        XCTAssertTrue(try XCTUnwrap(ssh.errorMessage(for: "ssh root@lab.example.test")).contains("認可"))
+        XCTAssertTrue(try XCTUnwrap(ssh.errorMessage(for: "ssh trainee@other.test")).contains("接続先"))
+        XCTAssertTrue(try XCTUnwrap(ssh.errorMessage(for: "ssh -o StrictHostKeyChecking=no trainee@lab.example.test")).contains("検証"))
+        XCTAssertNotNil(ssh.errorMessage(for: "ssh trainee@lab.example.test ls"))
+        XCTAssertTrue(ssh.simulatedOutput.contains("登録済みホスト鍵と一致"))
+        XCTAssertTrue(ssh.simulatedOutput.contains("認証情報は入力していません"))
+        XCTAssertTrue(ssh.simulatedOutput.contains("trainee@lab.example.test:~$"))
+
+        let http = HTTPStatusPractice(endpoint: "https://api.example.test/status")
+        for input in ["curl -i https://api.example.test/status", "curl --include https://api.example.test/status",
+                      "curl https://api.example.test/status -i", "curl -i -X GET https://api.example.test/status"] {
+            XCTAssertNil(http.errorMessage(for: input), input)
+            XCTAssertTrue(http.simulatedOutput(for: input).contains("$ " + input))
+        }
+        XCTAssertTrue(try XCTUnwrap(http.errorMessage(for: "curl https://api.example.test/status")).contains("ステータス"))
+        XCTAssertTrue(try XCTUnwrap(http.errorMessage(for: "curl -I https://api.example.test/status")).contains("HEAD"))
+        XCTAssertTrue(try XCTUnwrap(http.errorMessage(for: "curl -o out.json https://api.example.test/status")).contains("保存"))
+        XCTAssertTrue(try XCTUnwrap(http.errorMessage(for: "curl -X POST https://api.example.test/status")).contains("GET"))
+        XCTAssertNotNil(http.errorMessage(for: "curl -i https://other.test/status"))
+        XCTAssertNotNil(http.errorMessage(for: "curl -i https://api.example.test/status; ls"))
+        XCTAssertTrue(http.simulatedOutput.contains("HTTP/1.1 200 OK"))
+        XCTAssertTrue(http.simulatedOutput.contains("Content-Type: application/json"))
+        XCTAssertTrue(http.simulatedOutput.contains(#"{"state":"ready","items":3}"#))
+        XCTAssertTrue(http.simulatedOutput.contains("実際のネットワーク通信"))
     }
 }

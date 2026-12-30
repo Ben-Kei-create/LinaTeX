@@ -18,6 +18,8 @@ private let logFilterPractice = LogInspectionPractice(stage: .filter, filename: 
 private let logCountPractice = LogInspectionPractice(stage: .count, filename: "application.log")
 private let teamIdentityPractice = IdentityPractice(username: "learner", uid: 1001, group: "qa", groupID: 1200)
 private let teamPermissionPractice = PermissionPractice(filename: "audit.sh")
+private let labSSHPractice = SSHLoginPractice(username: "trainee", hostname: "lab.example.test")
+private let statusHTTPPractice = HTTPStatusPractice(endpoint: "https://api.example.test/status")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -1140,17 +1142,14 @@ let advancedCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 8,
                     content: .quest(QuestLesson(
-                        scenario: "本番サーバー example.com にログインして、システムメンテナンスを行う必要があります。",
-                        prompt: "example.com のリモートサーバーに user でログインするコマンドは？",
-                        hint: "ssh user@example.com でログインできます。",
-                        answer: "ssh",
-                        options: [
-                            CommandOption(label: "ssh", command: "ssh", icon: "network"),
-                            CommandOption(label: "telnet", command: "telnet", icon: "square.connected.to.square"),
-                            CommandOption(label: "ftp", command: "ftp", icon: "arrow.up.arrow.down"),
-                        ],
-                        simulatedOutput: "user@example.com:~$ ",
-                        successMessage: "✅ リモートサーバーに接続されました"
+                        scenario: "認可された研修用ホスト lab.example.test に利用者 trainee として接続する想定です。標準ポート22を使い、管理者から確認済みのホスト鍵が登録されています。接続も認証も実際には行わない模擬練習です。",
+                        prompt: "利用者名と接続先を指定して、暗号化されたリモートシェルを開くための完全なコマンドを入力してください。",
+                        hint: "ssh の後に、利用者名@接続先を指定します。認証情報を入力したり、ホスト鍵の検証を無効にしたりする必要はありません。",
+                        answer: labSSHPractice.command,
+                        options: [],
+                        simulatedOutput: labSSHPractice.simulatedOutput,
+                        successMessage: "✅ 模擬ホストと認証後のプロンプトを確認しました",
+                        typedPractice: labSSHPractice
                     ))
                 ),
                 Lesson(
@@ -1180,17 +1179,14 @@ let advancedCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 8,
                     content: .quest(QuestLesson(
-                        scenario: "外部 API からユーザー情報を取得する必要があります。",
-                        prompt: "https://api.example.com/users から JSON データを取得するコマンドは？",
-                        hint: "curl https://api.example.com/users でデータを取得できます。",
-                        answer: "curl",
-                        options: [
-                            CommandOption(label: "curl", command: "curl", icon: "arrow.down.doc"),
-                            CommandOption(label: "wget", command: "wget", icon: "arrow.down.circle"),
-                            CommandOption(label: "ssh", command: "ssh", icon: "network"),
-                        ],
-                        simulatedOutput: "{\"users\":[{\"id\":1,\"name\":\"Alice\"},{\"id\":2,\"name\":\"Bob\"}]}",
-                        successMessage: "✅ API からデータが取得されました"
+                        scenario: "研修用の模擬 API https://api.example.test/status が正常に応答しているか調べます。JSON 本文だけでなく HTTP ステータスと Content-Type も端末に表示し、保存やデータ更新はしません。",
+                        prompt: "模擬 API に読み取りの GET を行い、ヘッダーと本文を両方表示する完全なコマンドを入力してください。",
+                        hint: "curl の小文字の -i はヘッダーを含めて表示します。大文字の -I は通常 HEAD で本文を取得しません。次に URL を指定します。",
+                        answer: statusHTTPPractice.command,
+                        options: [],
+                        simulatedOutput: statusHTTPPractice.simulatedOutput,
+                        successMessage: "✅ 模擬 HTTP ステータスと JSON 本文を確認しました",
+                        typedPractice: statusHTTPPractice
                     ))
                 ),
                 Lesson(
