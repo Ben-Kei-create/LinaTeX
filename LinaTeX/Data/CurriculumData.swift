@@ -9,6 +9,8 @@ private let configCopyPractice = CopyPractice(source: "config.txt", destination:
 private let archiveMovePractice = MovePractice(source: "draft.log", directory: "records")
 private let reportListPractice = ListDetailsPractice(directory: "reports")
 private let scriptTouchPractice = TouchPractice(filename: "review.sh")
+private let serviceGrepPractice = GrepPractice(pattern: "WARNING", filename: "service.log")
+private let routingSedPractice = SedPreviewPractice(oldValue: "staging", newValue: "production", filename: "routing.conf")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -651,17 +653,14 @@ let standardCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 6,
                     content: .quest(QuestLesson(
-                        scenario: "サーバーのエラーログから問題を診断する必要があります。多くの行がある中から ERROR ログだけ抽出します。",
-                        prompt: "ログファイル app.log から ERROR を含む行だけを表示するコマンドは？",
-                        hint: "grep ERROR app.log で ERROR を含む行を抽出できます。",
-                        answer: "grep",
-                        options: [
-                            CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                            CommandOption(label: "sed", command: "sed", icon: "pencil.and.outline"),
-                            CommandOption(label: "awk", command: "awk", icon: "square.and.pencil"),
-                        ],
-                        simulatedOutput: "[10:25] ERROR: Database connection failed\n[10:26] ERROR: Timeout on query",
-                        successMessage: "✅ エラーログのみが抽出されました"
+                        scenario: "service.log には複数の種類の記録が混在しています。調査のため、大文字の WARNING が含まれる行だけを抜き出したい。元のログは変更しません。",
+                        prompt: "service.log から大文字の WARNING を含む行を表示する完全なコマンドを入力してください。今回は大文字と小文字を区別し、行だけを表示します。",
+                        hint: "grep の後に探す文字、次に対象ファイルを指定します。大文字と小文字を区別するため -i は使いません。",
+                        answer: serviceGrepPractice.command,
+                        options: [],
+                        simulatedOutput: serviceGrepPractice.simulatedOutput,
+                        successMessage: "✅ WARNING の記録だけを確認しました",
+                        typedPractice: serviceGrepPractice
                     ))
                 ),
                 Lesson(
@@ -691,17 +690,14 @@ let standardCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 6,
                     content: .quest(QuestLesson(
-                        scenario: "設定ファイル config.txt 内の database_host 値を新しいサーバーに変更する必要があります。",
-                        prompt: "config.txt 内の「localhost」を全て「192.168.1.10」に置換するコマンドは？",
-                        hint: "sed 's/localhost/192.168.1.10/g' config.txt で全て置換できます。g フラグを忘れずに。",
-                        answer: "sed",
-                        options: [
-                            CommandOption(label: "sed", command: "sed", icon: "pencil.and.outline"),
-                            CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                            CommandOption(label: "awk", command: "awk", icon: "square.and.pencil"),
-                        ],
-                        simulatedOutput: "database_host=192.168.1.10\ncache_host=192.168.1.10",
-                        successMessage: "✅ 全ての localhost が新しいホストに置換されました"
+                        scenario: "routing.conf には staging が一行に複数回出てくる設定があります。production へ変えた結果を事前に確認したい。まだ元の設定ファイルは変更しません。",
+                        prompt: "routing.conf の staging をすべて production に置換した結果を表示する完全なコマンドを入力してください。",
+                        hint: "sed の置換式は s/旧文字/新文字/g です。末尾の g で一行内のすべてを置換します。-i はファイルを直接編集するため今回は使いません。",
+                        answer: routingSedPractice.command,
+                        options: [],
+                        simulatedOutput: routingSedPractice.simulatedOutput,
+                        successMessage: "✅ 全置換の結果を確認し、元の設定を保持しました",
+                        typedPractice: routingSedPractice
                     ))
                 ),
                 Lesson(

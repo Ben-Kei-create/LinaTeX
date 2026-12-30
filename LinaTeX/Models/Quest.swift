@@ -361,6 +361,98 @@ struct TouchPractice: TypedPractice {
     }
 }
 
+/// Only unwrap a matching pair of ASCII quotes around one plain token.
+private func practiceToken(_ token: String) -> String {
+    guard token.count >= 2, let first = token.first,
+          (first == "'" || first == "\""), token.last == first else { return token }
+    return String(token.dropFirst().dropLast())
+}
+
+struct GrepPractice: TypedPractice {
+    let pattern: String
+    let filename: String
+    var command: String { "grep '\(pattern)' \(filename)" }
+    var inputStructure: String { "コマンド → 検索する文字 → ファイル名" }
+    var reflectionPrompt: String { "大文字と小文字が混ざるログで、すべての行を読む必要はあるでしょうか？" }
+    var reflectionExplanation: String { "必要な文字を含む行だけを抽出すれば、探す記録を絞り込めます。大文字と小文字は通常区別されます。行を読んでも元のログは変わりません。" }
+    private var lines: [String] {
+        ["09:00 INFO started", "09:05 \(pattern) cache slow", "09:06 \(pattern.lowercased()) note only", "09:09 INFO retry", "09:12 \(pattern) timeout"]
+    }
+    var simulatedOutput: String {
+        let matched = lines.filter { $0.contains(pattern) }
+        return """
+        user@linux:~/project$ cat \(filename)
+        \(lines.joined(separator: "\n"))
+        user@linux:~/project$ \(command)
+        \(matched.joined(separator: "\n"))
+        [模擬確認] 大文字の \(pattern) を含む \(matched.count) 行だけ表示しました。元のログは変更していません。
+        """
+    }
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "コマンドを入力してください。" }
+        if verb == "cat" { return "cat はすべての行を表示します。今回は必要な文字を含む行に絞りましょう。" }
+        if verb == "find" { return "find はファイル名や属性を検索します。今回はファイル内の行が対象です。" }
+        if verb == "sed" { return "sed はテキスト変換などに使います。今回は文字を含む行を探す操作が適しています。" }
+        guard verb == "grep" else { return "ファイルの内容から指定文字を含む行を選ぶ操作を使いましょう。" }
+        var args = Array(parts.dropFirst())
+        if args.first == "-F" { args.removeFirst() }
+        if args.first == "-i" { return "-i は大文字と小文字を区別しません。今回は大文字の記録だけが必要です。" }
+        if args.first == "-v" { return "-v は一致しない行を表示します。今回は一致する行が必要です。" }
+        guard args.count == 2 else { return "検索する文字と検索対象のファイル名を、この順に2つ指定しましょう。今回はオプションなし（または -F）で検索します。" }
+        if args[0] == filename && practiceToken(args[1]) == pattern { return "検索する文字とファイル名が逆です。先に探したい文字、次に検索対象を指定します。" }
+        guard practiceToken(args[0]) == pattern else { return "検索文字は大文字の \(pattern) です。引用符を使う場合は半角の ' または \" を使いましょう。" }
+        guard args[1] == filename else { return "検索対象は \(filename) です。ファイル名を確認しましょう。" }
+        return nil
+    }
+}
+
+struct SedPreviewPractice: TypedPractice {
+    let oldValue: String
+    let newValue: String
+    let filename: String
+    private var expression: String { "s/\(oldValue)/\(newValue)/g" }
+    var command: String { "sed '\(expression)' \(filename)" }
+    var inputStructure: String { "コマンド → 's/旧文字/新文字/g' → ファイル名" }
+    var reflectionPrompt: String { "同じ語が一行に2回現れたら、最初だけの置換と全部の置換はどう違うでしょう？ 元ファイルを安全に残すには？" }
+    var reflectionExplanation: String { "g があると一行内のすべての一致を置換します。-i を付けなければ変換結果は通常標準出力へ送られ、元ファイルは変更されません。" }
+    private var lines: [String] {
+        ["primary=\(oldValue)", "routes=\(oldValue),\(oldValue)", "timeout=30"]
+    }
+    var simulatedOutput: String {
+        let preview = lines.map { $0.replacingOccurrences(of: oldValue, with: newValue) }
+        let original = lines.joined(separator: "\n")
+        return """
+        user@linux:~/project$ cat \(filename)
+        \(original)
+        user@linux:~/project$ \(command)
+        \(preview.joined(separator: "\n"))
+        user@linux:~/project$ cat \(filename)
+        \(original)
+        [模擬確認] 同じ行に2回あった文字も変換されました。元の設定は変更していません。
+        """
+    }
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "コマンドを入力してください。" }
+        if verb == "grep" { return "grep は一致する行を探します。今回は文字を別の文字に置き換えた結果を確認します。" }
+        if verb == "cat" { return "cat は元の内容を表示するだけです。変換後を確認する操作ではありません。" }
+        guard verb == "sed" else { return "行のテキスト変換を表示できる操作を選びましょう。" }
+        let args = Array(parts.dropFirst())
+        if args.contains(where: { $0 == "-i" || $0.hasPrefix("-i") }) || args.contains(where: { $0.contains(">") }) {
+            return "保存や直接編集はまだしません。-i やリダイレクトは使わず、変換結果だけ表示しましょう。"
+        }
+        guard args.count == 2 else { return "置換式と対象ファイル名を順に指定します。今回はオプションを付けずに試しましょう。" }
+        let actual = practiceToken(args[0])
+        if args[0] == filename && practiceToken(args[1]) == expression { return "置換式とファイル名が逆です。先に置換式、次に対象ファイルを指定しましょう。" }
+        if actual == "s/\(oldValue)/\(newValue)/" { return "末尾の g がありません。g がないと、一行の中で最初に一致した文字だけが置換されます。" }
+        if actual == "s/\(newValue)/\(oldValue)/g" { return "旧文字と新文字が逆です。s/旧文字/新文字/g の順番で指定しましょう。" }
+        guard actual == expression else { return "置換式は s/旧文字/新文字/g の形です。今回は \(oldValue) を \(newValue) に変えます。引用符は半角を使いましょう。" }
+        guard args[1] == filename else { return "対象は \(filename) です。別のファイルを変換しないよう確認しましょう。" }
+        return nil
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

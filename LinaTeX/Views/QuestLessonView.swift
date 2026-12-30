@@ -50,6 +50,7 @@ struct QuestLessonView: View {
                         .foregroundColor(ModernTheme.textSecondary)
                     TextField("コマンドを入力", text: $vm.userInput)
                         .font(.system(.body, design: .monospaced))
+                        .keyboardType(.asciiCapable)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.go)

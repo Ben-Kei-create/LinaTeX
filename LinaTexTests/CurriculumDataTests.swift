@@ -290,7 +290,7 @@ extension CurriculumDataTests {
             guard case .quest(let quest) = lesson.content, quest.typedPractice != nil else { return nil }
             return (lesson, quest)
         }
-        XCTAssertEqual(typed.count, 4)
+        XCTAssertEqual(typed.count, 6)
         for (lesson, quest) in typed {
             let practice = try XCTUnwrap(quest.typedPractice)
             XCTAssertEqual(quest.answer, practice.command)
@@ -321,5 +321,40 @@ extension CurriculumDataTests {
         XCTAssertNotNil(touch.errorMessage(for: "touch"))
         XCTAssertNotNil(touch.errorMessage(for: "touch other.sh"))
         XCTAssertTrue(touch.simulatedOutput.contains("0 review.sh"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testReadOnlyTextPracticeFiltersAndPreviewsWithoutMutatingSource() throws {
+        let grep = GrepPractice(pattern: "WARNING", filename: "service.log")
+        XCTAssertNil(grep.errorMessage(for: "grep WARNING service.log"))
+        XCTAssertNil(grep.errorMessage(for: #"grep -F "WARNING" service.log"#))
+        XCTAssertTrue(try XCTUnwrap(grep.errorMessage(for: "cat service.log")).contains("すべての行"))
+        XCTAssertTrue(try XCTUnwrap(grep.errorMessage(for: "grep -i WARNING service.log")).contains("区別"))
+        XCTAssertTrue(try XCTUnwrap(grep.errorMessage(for: "grep -v WARNING service.log")).contains("一致しない"))
+        XCTAssertTrue(try XCTUnwrap(grep.errorMessage(for: "grep service.log WARNING")).contains("逆"))
+        XCTAssertNotNil(grep.errorMessage(for: "grep warning service.log"))
+        XCTAssertNotNil(grep.errorMessage(for: "grep WARNING other.log"))
+        let grepResult = try XCTUnwrap(grep.simulatedOutput.components(separatedBy: "$ " + grep.command + "\n").last)
+        XCTAssertTrue(grepResult.contains("WARNING cache slow"))
+        XCTAssertTrue(grepResult.contains("WARNING timeout"))
+        XCTAssertFalse(grepResult.contains("INFO"))
+        XCTAssertFalse(grepResult.contains("warning note only"))
+        XCTAssertTrue(grep.simulatedOutput(for: "grep WARNING service.log").contains("$ grep WARNING service.log"))
+
+        let sed = SedPreviewPractice(oldValue: "staging", newValue: "production", filename: "routing.conf")
+        XCTAssertNil(sed.errorMessage(for: "sed s/staging/production/g routing.conf"))
+        XCTAssertNil(sed.errorMessage(for: #"sed "s/staging/production/g" routing.conf"#))
+        XCTAssertTrue(try XCTUnwrap(sed.errorMessage(for: "sed 's/staging/production/' routing.conf")).contains("最初"))
+        XCTAssertTrue(try XCTUnwrap(sed.errorMessage(for: "sed 's/production/staging/g' routing.conf")).contains("逆"))
+        XCTAssertTrue(try XCTUnwrap(sed.errorMessage(for: "sed -i 's/staging/production/g' routing.conf")).contains("直接編集"))
+        XCTAssertTrue(try XCTUnwrap(sed.errorMessage(for: "sed 's/staging/production/g' routing.conf > routing.conf")).contains("保存"))
+        XCTAssertNotNil(sed.errorMessage(for: "sed 's/staging/production/g' other.conf"))
+        XCTAssertTrue(sed.simulatedOutput.contains("routes=production,production"))
+        XCTAssertEqual(sed.simulatedOutput.components(separatedBy: "routes=staging,staging").count, 3)
+        XCTAssertTrue(sed.simulatedOutput.contains("timeout=30"))
+        XCTAssertTrue(sed.simulatedOutput(for: "sed s/staging/production/g routing.conf").contains("$ sed s/staging/production/g routing.conf"))
     }
 }
