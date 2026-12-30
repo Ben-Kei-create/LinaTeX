@@ -231,8 +231,9 @@ struct LessonView: View {
         .onAppear {
             vm.resetLesson()
             let turns = LessonDialogue.turns(for: lesson)
-            if let saved = ProgressStore.shared.guideProgress(for: lesson.id), saved.isValid(for: turns) {
-                dialogueProgress = saved
+            if let saved = ProgressStore.shared.guideProgress(for: lesson.id),
+               let resumed = saved.resumed(for: turns) {
+                dialogueProgress = resumed
             }
         }
         .onChange(of: dialogueProgress) { _, value in

@@ -143,6 +143,18 @@ extension CurriculumDataTests {
                 XCTAssertFalse(turn.explanation.isEmpty)
                 if let correct = turn.correctChoice {
                     XCTAssertTrue(turn.choices.indices.contains(correct), lesson.title)
+                    XCTAssertEqual(turn.choices.count, 3, lesson.title)
+                    XCTAssertEqual(Set(turn.choices).count, turn.choices.count, lesson.title)
+                    XCTAssertEqual(turn.choiceFeedback.count, turn.choices.count, lesson.title)
+                    XCTAssertEqual(Set(turn.choiceFeedback).count, turn.choices.count, lesson.title)
+                    for choice in turn.choices.indices {
+                        XCTAssertFalse(turn.feedback(for: choice)?.isEmpty ?? true, lesson.title)
+                    }
+                    XCTAssertNil(turn.feedback(for: -1))
+                    XCTAssertNil(turn.feedback(for: turn.choices.count))
+                } else {
+                    XCTAssertTrue(turn.choices.isEmpty)
+                    XCTAssertTrue(turn.choiceFeedback.isEmpty)
                 }
             }
             if case .concept(let concept) = lesson.content {
@@ -150,6 +162,61 @@ extension CurriculumDataTests {
                     XCTAssertTrue(turns.contains { $0.explanation == section.body &&
                         $0.example == section.codeSample && $0.caution == section.tip }, section.heading)
                 }
+            }
+        }
+    }
+
+    @MainActor
+    func testDialogueChoiceFeedbackRespondsToTheActualSelection() throws {
+        let lesson = try XCTUnwrap(basicsCourseLessons.first { $0.title.hasPrefix("cp -") })
+        let turn = try XCTUnwrap(LessonDialogue.turns(for: lesson).first)
+        let wrongMove = try XCTUnwrap(turn.choices.firstIndex { $0.hasPrefix("mv ") })
+        let wrongTouch = try XCTUnwrap(turn.choices.firstIndex { $0.hasPrefix("touch ") })
+        XCTAssertTrue(try XCTUnwrap(turn.feedback(for: wrongMove)).contains("元の名前"))
+        XCTAssertTrue(try XCTUnwrap(turn.feedback(for: wrongTouch)).contains("空のファイル"))
+        XCTAssertNotEqual(turn.feedback(for: wrongMove), turn.feedback(for: wrongTouch))
+    }
+
+    @MainActor
+    func testDialogueMigratesUnfinishedLegacySelectionWithoutLosingEarlierTurns() throws {
+        let turns = LessonDialogue.turns(for: basicsCourseLessons[0])
+        let legacyJSON = Data(#"{"index":0,"selectedChoice":1,"revealed":true,"finished":false}"#.utf8)
+        let legacy = try JSONDecoder().decode(LessonDialogueProgress.self, from: legacyJSON)
+        XCTAssertNil(legacy.revision)
+        let resumed = try XCTUnwrap(legacy.resumed(for: turns))
+        XCTAssertEqual(resumed.index, 0)
+        XCTAssertNil(resumed.selectedChoice)
+        XCTAssertFalse(resumed.revealed)
+        XCTAssertEqual(resumed.revision, LessonDialogueProgress().revision)
+
+        // Earlier turns and finished guides remain valid; only the changed active choice is reset.
+        var old = LessonDialogueProgress()
+        old.revision = nil
+        old.index = turns.count - 1
+        old.revealed = true
+        old.finished = true
+        let finished = try XCTUnwrap(old.resumed(for: turns))
+        XCTAssertTrue(finished.finished)
+        XCTAssertEqual(finished.index, turns.count - 1)
+
+        old.finished = false
+        let reflection = try XCTUnwrap(old.resumed(for: turns))
+        XCTAssertEqual(reflection.index, turns.count - 1)
+        XCTAssertTrue(reflection.revealed)
+
+        var current = LessonDialogueProgress()
+        current.selectedChoice = 1
+        current.revealed = true
+        XCTAssertEqual(current.resumed(for: turns), current)
+    }
+
+    @MainActor
+    func testQuizPreparationDoesNotExposeGradedQuestionsOrAnswers() {
+        for lesson in comprehensiveAllCourses.flatMap({ $0.chapters }).flatMap({ $0.lessons }) {
+            if case .quiz = lesson.content {
+                let turns = LessonDialogue.turns(for: lesson)
+                XCTAssertEqual(turns.count, 1)
+                XCTAssertTrue(turns.allSatisfy { $0.correctChoice == nil && $0.example == nil })
             }
         }
     }
