@@ -281,6 +281,33 @@ class AppViewModel: ObservableObject {
         return definitions[command] ?? "このコマンドについては辞典を確認してください"
     }
 
+    /// Commit an explicitly confirmed completion while its lesson is still the
+    /// active route. There is no animation timer that can later pop another screen.
+    /// The quiz completion bonus is part of the same once-per-lesson transaction.
+    @discardableResult
+    func finishLesson(_ lesson: Lesson, in course: Course, bonusXP: Int = 0) -> Bool {
+        guard navigationPath.last == .lesson(lesson, course) else { return false }
+        // A guide-tab reset must not permit a stale terminal confirmation.
+        switch lesson.content {
+        case .quest, .scenario:
+            guard currentLessonState == .correct else { return false }
+        case .concept, .quiz:
+            break // Their explicit confirmation is gated by the corresponding view.
+        }
+        if !completedLessons.contains(lesson.id), bonusXP > 0 {
+            addXP(bonusXP)
+        }
+        completeLesson(lesson)
+
+        // Unlike a generic timed goBack(), this pop is scoped to the exact
+        // route and occurs synchronously with the completion transaction.
+        // Acquire the existing tap lock if it is not already active.
+        guard navigationPath.last == .lesson(lesson, course) else { return true }
+        _ = lockNavigation()
+        navigationPath.removeLast()
+        return true
+    }
+
     func completeLesson(_ lesson: Lesson) {
         guard !completedLessons.contains(lesson.id) else {
             currentLessonState = .completed

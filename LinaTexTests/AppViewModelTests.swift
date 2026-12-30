@@ -246,3 +246,98 @@ extension AppViewModelTests {
         XCTAssertEqual(vm.terminalOutput, legacy.simulatedOutput)
     }
 }
+
+
+extension AppViewModelTests {
+    @MainActor
+    func testConfirmedCompletionPersistsAndPopsOnlyItsOwnRouteImmediately() throws {
+        let suite = "LinaTeX-FinishRoute-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let vm = AppViewModel(store: store)
+        let course = try XCTUnwrap(vm.courses.first)
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first {
+            if case .quest = $0.content { return true }
+            return false
+        })
+        let parent: AppScreen = .courseDetail(course)
+        let route: AppScreen = .lesson(lesson, course)
+
+        vm.currentLessonState = .correct
+        vm.navigationPath = [parent, route, .commandDictionary]
+        // A stale completion from underneath a new screen must not write or pop.
+        XCTAssertFalse(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.navigationPath, [parent, route, .commandDictionary])
+        XCTAssertFalse(vm.isLessonCompleted(lesson))
+        XCTAssertEqual(vm.totalXP, 0)
+
+        vm.navigationPath = [parent, route]
+        vm.resetLesson() // Same route, but the learner switched back to the guide.
+        XCTAssertFalse(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.navigationPath, [parent, route])
+        XCTAssertFalse(vm.isLessonCompleted(lesson))
+        // This method is invoked only after the confirmed completion button.
+        // The actual lesson state is the successful result, not an animation timer.
+        vm.currentLessonState = .correct
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.navigationPath, [parent])
+        XCTAssertTrue(vm.isLessonCompleted(lesson))
+        XCTAssertEqual(store.completedLessonIDs, [lesson.id.uuidString])
+        XCTAssertEqual(vm.totalXP, 100)
+        XCTAssertEqual(vm.totalLessonAttempts, 1)
+        XCTAssertEqual(vm.todayLessonsCompleted, 1)
+
+        // Repeated event must not pop the parent or award XP or a second completion.
+        XCTAssertFalse(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.navigationPath, [parent])
+        XCTAssertEqual(vm.totalXP, 100)
+        XCTAssertEqual(vm.totalLessonAttempts, 1)
+        XCTAssertEqual(vm.todayLessonsCompleted, 1)
+        let reopened = AppViewModel(store: store)
+        XCTAssertTrue(reopened.isLessonCompleted(lesson))
+        XCTAssertEqual(reopened.totalXP, 100)
+        XCTAssertEqual(reopened.totalLessonAttempts, 1)
+    }
+
+    @MainActor
+    func testQuizBonusAndCompletionAreNotReawardedOnReviewOrWrongCourse() async throws {
+        let suite = "LinaTeX-FinishQuiz-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let vm = AppViewModel(store: store)
+        let course = try XCTUnwrap(vm.courses.first(where: { course in
+            course.chapters.flatMap(\.lessons).contains { if case .quiz = $0.content { return true }; return false }
+        }))
+        let quiz = try XCTUnwrap(course.chapters.flatMap(\.lessons).first {
+            if case .quiz = $0.content { return true }; return false
+        })
+        let otherCourse = try XCTUnwrap(vm.courses.first { $0.id != course.id })
+        let parent: AppScreen = .courseDetail(course)
+        let route: AppScreen = .lesson(quiz, course)
+        vm.navigationPath = [parent, route]
+
+        XCTAssertFalse(vm.finishLesson(quiz, in: otherCourse, bonusXP: 150))
+        XCTAssertEqual(vm.navigationPath, [parent, route])
+        XCTAssertEqual(vm.totalXP, 0)
+        XCTAssertTrue(vm.finishLesson(quiz, in: course, bonusXP: 150))
+        XCTAssertEqual(vm.navigationPath, [parent])
+        XCTAssertEqual(vm.totalXP, 250)
+        XCTAssertEqual(vm.totalLessonAttempts, 1)
+
+        // Reopen for review, then immediately navigate elsewhere. No timer may pop
+        // the new route, even after the old 2.2 second success-overlay delay.
+        vm.navigationPath = [parent, route]
+        XCTAssertTrue(vm.finishLesson(quiz, in: course, bonusXP: 150))
+        XCTAssertEqual(vm.navigationPath, [parent])
+        vm.navigationPath = [parent, .commandDictionary]
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        XCTAssertEqual(vm.navigationPath, [parent, .commandDictionary])
+        XCTAssertEqual(vm.totalXP, 250)
+        XCTAssertEqual(vm.todayLessonsCompleted, 1)
+        XCTAssertEqual(vm.totalLessonAttempts, 1)
+        XCTAssertEqual(store.totalXP, 250)
+        XCTAssertEqual(store.completedLessonIDs, [quiz.id.uuidString])
+    }
+}

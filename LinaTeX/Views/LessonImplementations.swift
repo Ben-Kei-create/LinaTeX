@@ -7,12 +7,10 @@ struct ScenarioLessonViewImpl: View {
     let course: Course
     @ObservedObject var vm: AppViewModel
     let lesson: Lesson
-    var finalCompleteLabel: String = "完了"
-    var onComplete: (() -> Void)? = nil
+    var finalCompleteLabel: String = "完了して戻る"
 
     @State private var currentStepIndex = 0
     @State private var selectedArgument: String?
-    @State private var showCompletion = false
     @State private var isCompletingStep = false
     @FocusState private var commandFocused: Bool
 
@@ -209,11 +207,6 @@ struct ScenarioLessonViewImpl: View {
         .onDisappear {
             if currentStep.typedPractice != nil { vm.cancelTypedPracticeExecution() }
         }
-        .overlay(
-            showCompletion ? SuccessOverlayView {
-                showCompletion = false
-            } : nil
-        )
     }
 
     private func completeCurrentStep() {
@@ -223,17 +216,7 @@ struct ScenarioLessonViewImpl: View {
         impact.notificationOccurred(.success)
 
         if isLastStep {
-            showCompletion = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                vm.completeLesson(lesson)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    if let onComplete {
-                        onComplete()
-                    } else {
-                        vm.goBack()
-                    }
-                }
-            }
+            vm.finishLesson(lesson, in: course)
         } else {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                 currentStepIndex += 1
@@ -254,15 +237,13 @@ struct QuizLessonViewImpl: View {
     let course: Course
     @ObservedObject var vm: AppViewModel
     let lesson: Lesson
-    var finalCompleteLabel: String = "完了"
-    var onComplete: (() -> Void)? = nil
+    var finalCompleteLabel: String = "完了して戻る"
 
     @State private var currentQuestionIndex = 0
     @State private var selectedAnswerIndex: Int?
     @State private var correctQuestionIndexes: Set<Int> = []
     @State private var questionOrder: [Int] = []
     @State private var choiceOrders: [Int: [Int]] = [:]
-    @State private var showCompletion = false
     @State private var isAdvancing = false
 
     private var currentQuestion: QuizQuestion {
@@ -389,11 +370,6 @@ struct QuizLessonViewImpl: View {
             vm.resetLesson()
             resetQuizSession()
         }
-        .overlay(
-            showCompletion ? SuccessOverlayView {
-                showCompletion = false
-            } : nil
-        )
     }
 
     private func choicePrefix(for index: Int) -> String {
@@ -407,7 +383,6 @@ struct QuizLessonViewImpl: View {
         currentQuestionIndex = 0
         selectedAnswerIndex = nil
         correctQuestionIndexes = []
-        showCompletion = false
         isAdvancing = false
 
         let indices = Array(quiz.questions.indices)
@@ -430,23 +405,9 @@ struct QuizLessonViewImpl: View {
         isAdvancing = true
 
         if isLastQuestion {
-            showCompletion = true
             let baseXP = correctQuestionIndexes.count * 50
-            var bonusXP = 0
-            if correctQuestionIndexes.count == displayedQuestionCount {
-                bonusXP = 50
-            }
-            vm.addXP(baseXP + bonusXP)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                vm.completeLesson(lesson)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    if let onComplete {
-                        onComplete()
-                    } else {
-                        vm.goBack()
-                    }
-                }
-            }
+            let bonusXP = correctQuestionIndexes.count == displayedQuestionCount ? 50 : 0
+            vm.finishLesson(lesson, in: course, bonusXP: baseXP + bonusXP)
         } else {
             selectedAnswerIndex = nil
             currentQuestionIndex += 1

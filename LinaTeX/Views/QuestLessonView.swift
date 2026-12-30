@@ -7,7 +7,6 @@ struct QuestLessonView: View {
     let course: Course
     @ObservedObject var vm: AppViewModel
     let lesson: Lesson
-    @State private var showCompletion = false
     @FocusState private var commandFocused: Bool
 
     var body: some View {
@@ -126,21 +125,11 @@ struct QuestLessonView: View {
 
                 if vm.currentLessonState == .correct {
                     PrimaryActionButton(
-                        title: "完了",
+                        title: "完了して戻る",
                         icon: "checkmark.circle.fill",
-                        style: .success,
-                        disabled: showCompletion
+                        style: .success
                     ) {
-                        guard !showCompletion else { return }
-                        let impact = UINotificationFeedbackGenerator()
-                        impact.notificationOccurred(.success)
-                        showCompletion = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-                            vm.completeLesson(lesson)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                vm.goBack()
-                            }
-                        }
+                        vm.finishLesson(lesson, in: course)
                     }
                     .transition(.scale.combined(with: .opacity))
                 }
@@ -151,10 +140,5 @@ struct QuestLessonView: View {
             if quest.typedPractice != nil { vm.cancelTypedPracticeExecution() }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: vm.currentLessonState)
-        .overlay(
-            showCompletion ? SuccessOverlayView {
-                showCompletion = false
-            } : nil
-        )
     }
 }

@@ -128,17 +128,12 @@ struct LessonView: View {
 
                                 if dialogueProgress.finished && !vm.isLessonCompleted(lesson) {
                                     PrimaryActionButton(
-                                        title: "学習完了にする",
+                                        title: "学習を完了して戻る",
                                         icon: "book.closed.fill",
                                         style: .success,
                                         color: ModernTheme.success
                                     ) {
-                                        let impact = UINotificationFeedbackGenerator()
-                                        impact.notificationOccurred(.success)
-                                        vm.completeLesson(lesson)
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                            vm.goBack()
-                                        }
+                                        vm.finishLesson(lesson, in: course)
                                     }
                                     .padding(.horizontal, 16)
                                     .padding(.bottom, 8)
