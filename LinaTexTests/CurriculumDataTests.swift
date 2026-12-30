@@ -290,13 +290,23 @@ extension CurriculumDataTests {
             guard case .quest(let quest) = lesson.content, quest.typedPractice != nil else { return nil }
             return (lesson, quest)
         }
-        XCTAssertEqual(typed.count, 6)
+        XCTAssertEqual(typed.count, 8)
         for (lesson, quest) in typed {
             let practice = try XCTUnwrap(quest.typedPractice)
             XCTAssertEqual(quest.answer, practice.command)
             XCTAssertTrue(quest.options.isEmpty)
             XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
-            XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { $0.example?.contains(quest.answer) == true })
+            if quest.answer.contains(" ") {
+                XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { $0.example?.contains(quest.answer) == true })
+            } else {
+                // pwd genuinely has no required arguments; the new practice reveals its
+                // concrete location only after correct input, never in the guide.
+                XCTAssertEqual(quest.answer, "pwd")
+                XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { turn in
+                    turn.explanation.contains("/home/learner/workshop") ||
+                    turn.example?.contains("/home/learner/workshop") == true
+                })
+            }
             XCTAssertNil(practice.errorMessage(for: quest.answer))
             XCTAssertNotNil(practice.errorMessage(for: quest.answer + " extra"))
             XCTAssertNotNil(practice.errorMessage(for: quest.answer + "; ls"))
@@ -356,5 +366,37 @@ extension CurriculumDataTests {
         XCTAssertEqual(sed.simulatedOutput.components(separatedBy: "routes=staging,staging").count, 3)
         XCTAssertTrue(sed.simulatedOutput.contains("timeout=30"))
         XCTAssertTrue(sed.simulatedOutput(for: "sed s/staging/production/g routing.conf").contains("$ sed s/staging/production/g routing.conf"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testNavigationPracticeChecksLocationAndRelativeOrAbsoluteDestination() throws {
+        let pwd = WorkingDirectoryPractice(currentPath: "/home/learner/workshop")
+        XCTAssertNil(pwd.errorMessage(for: "pwd"))
+        XCTAssertNil(pwd.errorMessage(for: "pwd -P"))
+        XCTAssertNil(pwd.errorMessage(for: "pwd -L"))
+        XCTAssertTrue(try XCTUnwrap(pwd.errorMessage(for: "ls")).contains("絶対パス"))
+        XCTAssertTrue(try XCTUnwrap(pwd.errorMessage(for: "cd ..")).contains("移動"))
+        XCTAssertTrue(try XCTUnwrap(pwd.errorMessage(for: "pwd examples")).contains("引数"))
+        XCTAssertNotNil(pwd.errorMessage(for: "pwd; ls"))
+        XCTAssertTrue(pwd.simulatedOutput.contains("$ pwd\n/home/learner/workshop"))
+        XCTAssertTrue(pwd.simulatedOutput(for: "pwd -P").contains("$ pwd -P"))
+
+        let cd = ChangeDirectoryPractice(currentPath: "/home/learner/workshop", directory: "examples")
+        for accepted in ["cd examples", "cd examples/", "cd ./examples", "cd /home/learner/workshop/examples", "cd /home/learner/workshop/examples/"] {
+            XCTAssertNil(cd.errorMessage(for: accepted), accepted)
+        }
+        XCTAssertTrue(try XCTUnwrap(cd.errorMessage(for: "ls examples")).contains("現在地"))
+        XCTAssertTrue(try XCTUnwrap(cd.errorMessage(for: "mv examples")).contains("ファイル"))
+        XCTAssertTrue(try XCTUnwrap(cd.errorMessage(for: "cd")).contains("ホーム"))
+        XCTAssertTrue(try XCTUnwrap(cd.errorMessage(for: "cd ..")).contains("親"))
+        XCTAssertNotNil(cd.errorMessage(for: "cd /examples"))
+        XCTAssertNotNil(cd.errorMessage(for: "cd examples; ls"))
+        XCTAssertTrue(cd.simulatedOutput.contains("$ pwd\n/home/learner/workshop\n"))
+        XCTAssertTrue(cd.simulatedOutput.contains("$ pwd\n/home/learner/workshop/examples"))
+        XCTAssertTrue(cd.simulatedOutput.contains("README.md  demo.txt"))
+        XCTAssertTrue(cd.simulatedOutput(for: "cd ./examples").contains("$ cd ./examples"))
     }
 }

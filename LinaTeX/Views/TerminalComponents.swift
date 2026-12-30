@@ -8,6 +8,7 @@ struct TerminalPanel: View {
     let output: String
     let state: LessonState
     var minHeight: CGFloat = 120
+    var isTypedInput = false
     @ScaledMetric(relativeTo: .body) private var codeSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var panelHeight: CGFloat = 156
 
@@ -133,7 +134,7 @@ struct TerminalPanel: View {
                 .foregroundStyle(promptColor)
                 .accessibilityHidden(true)
             if input.isEmpty {
-                Text("コマンドを選択")
+                Text(isTypedInput ? "コマンドを入力" : "コマンドを選択")
                     .font(.subheadline)
                     .foregroundStyle(mutedText)
                 if state == .waiting { CursorView() }
@@ -148,7 +149,7 @@ struct TerminalPanel: View {
                         if state == .waiting { CursorView() }
                     }
                 }
-                .accessibilityLabel("選択したコマンド")
+                .accessibilityLabel(isTypedInput ? "入力したコマンド" : "選択したコマンド")
                 .accessibilityValue(input)
             }
             Spacer(minLength: 0)

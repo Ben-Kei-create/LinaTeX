@@ -171,6 +171,8 @@ extension AppViewModelTests {
             ("bash スクリプト作成クエスト", "mkdir review.sh", "touch review.sh"),
             ("grep - テキスト検索クエスト", "grep -i WARNING service.log", "grep -F WARNING service.log"),
             ("sed - テキスト置換クエスト", "sed 's/staging/production/' routing.conf", "sed s/staging/production/g routing.conf"),
+            ("pwd - 現在位置クエスト", "pwd examples", "pwd -P"),
+            ("cd - ナビゲーションクエスト", "cd ..", "cd ./examples"),
         ]
         for (title, wrong, correct) in samples {
             let lesson = try XCTUnwrap(lessons.first { $0.title == title })

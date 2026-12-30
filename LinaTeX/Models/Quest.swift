@@ -453,6 +453,80 @@ struct SedPreviewPractice: TypedPractice {
     }
 }
 
+struct WorkingDirectoryPractice: TypedPractice {
+    let currentPath: String
+    var command: String { "pwd" }
+    var inputStructure: String { "コマンド（ファイル名・引数は不要）" }
+    var reflectionPrompt: String { "別の場所に同じ名前のファイルがある場合、ファイル名の一覧だけで現在地は分かりますか？" }
+    var reflectionExplanation: String { "相対パスは今いる場所を起点にします。操作前に絶対パスを確認すると、別のフォルダを誤って変更する危険を減らせます。" }
+
+    var simulatedOutput: String {
+        """
+        user@linux$ \(command)
+        \(currentPath)
+        [模擬確認] 現在地の絶対パスです。移動やファイル変更はしていません。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "現在地を確認するコマンドを入力してください。" }
+        if verb == "ls" { return "ls は中にある名前を表示します。同名のフォルダが別の場所にもあるため、現在地の絶対パスは判断できません。" }
+        if verb == "cd" { return "cd は場所を変える操作です。今いる場所を調べるだけなら移動しないようにしましょう。" }
+        if verb == "whoami" { return "whoami はユーザー名の確認です。今回は作業ディレクトリの場所が必要です。" }
+        guard verb == "pwd" else { return "現在地を変更せずに絶対パスを表示する操作を選びましょう。" }
+        // This fixture has no symbolic links, so the logical and physical paths coincide.
+        if parts == ["pwd"] || parts == ["pwd", "-L"] || parts == ["pwd", "-P"] { return nil }
+        return "pwd は現在地を表示するので、ファイル名やディレクトリ名を引数に指定する必要はありません。シンボリックリンクのないこの練習では pwd 単独で十分です。"
+    }
+}
+
+struct ChangeDirectoryPractice: TypedPractice {
+    let currentPath: String
+    let directory: String
+    var command: String { "cd \(directory)" }
+    var inputStructure: String { "コマンド → 移動先ディレクトリ" }
+    var reflectionPrompt: String { "フォルダの中身を一覧表示しただけで、次の相対パスの起点は変わるでしょうか？" }
+    var reflectionExplanation: String { "ls は内容を表示するだけです。cd はシェルの作業場所を変更します。移動後は pwd で絶対パスを確認すると、意図した場所か判断できます。" }
+    private var destination: String { currentPath + "/" + directory }
+
+    var simulatedOutput: String {
+        // A single in-memory location changes; the file tree is unchanged.
+        var working = currentPath
+        let before = working
+        working = destination
+        return """
+        user@linux$ pwd
+        \(before)
+        user@linux$ \(command)
+        user@linux$ pwd
+        \(working)
+        user@linux$ ls
+        README.md  demo.txt
+        [模擬確認] 作業場所が移動先に変わりました。ファイル自体は移動していません。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "移動先を指定するコマンドを入力してください。" }
+        if verb == "ls" { return "ls は対象フォルダの中身を見るだけで、現在地を変更しません。次の相対パスの起点を変える必要があります。" }
+        if verb == "pwd" { return "pwd は現在地を確認する操作で、指定先への移動はしません。" }
+        if verb == "mv" { return "mv はファイルやフォルダそのものを移動します。今回は作業する場所だけを変えたいので使いません。" }
+        guard verb == "cd" else { return "ファイルを変更せずに作業ディレクトリだけを移動する操作を選びましょう。" }
+        guard parts.count == 2 else {
+            if parts.count == 1 { return "移動先の名前が必要です。cd 単独では通常ホームディレクトリへ移動します。" }
+            return "今回は移動先のディレクトリを一つだけ指定しましょう。"
+        }
+        let target = parts[1]
+        if target == ".." || target == "../" { return ".. は親ディレクトリです。今回は現在地の下にある \(directory)/ へ移動します。" }
+        if target == "~" || target == "~/" || target == "/" { return "ホームやルートへ移動するのではなく、現在地の下にある \(directory)/ が目的です。" }
+        let accepted = [directory, directory + "/", "./" + directory, "./" + directory + "/", destination, destination + "/"]
+        guard accepted.contains(target) else { return "移動先は \(directory)/ です。現在地からの相対パスまたは正しい絶対パスを使いましょう。" }
+        return nil
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

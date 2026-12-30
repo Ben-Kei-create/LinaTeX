@@ -37,7 +37,8 @@ struct QuestLessonView: View {
             TerminalPanel(
                 input: vm.userInput,
                 output: vm.terminalOutput,
-                state: vm.currentLessonState
+                state: vm.currentLessonState,
+                isTypedInput: quest.typedPractice != nil
             )
 
             if let practice = quest.typedPractice {

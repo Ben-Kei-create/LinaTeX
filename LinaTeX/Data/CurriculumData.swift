@@ -11,6 +11,8 @@ private let reportListPractice = ListDetailsPractice(directory: "reports")
 private let scriptTouchPractice = TouchPractice(filename: "review.sh")
 private let serviceGrepPractice = GrepPractice(pattern: "WARNING", filename: "service.log")
 private let routingSedPractice = SedPreviewPractice(oldValue: "staging", newValue: "production", filename: "routing.conf")
+private let locatePractice = WorkingDirectoryPractice(currentPath: "/home/learner/workshop")
+private let enterExamplePractice = ChangeDirectoryPractice(currentPath: "/home/learner/workshop", directory: "examples")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -446,17 +448,14 @@ let basicsCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 6,
                     content: .quest(QuestLesson(
-                        scenario: "あなたはファイルサーバーの深いディレクトリにいます。現在地を確認する必要があります。",
-                        prompt: "現在のディレクトリパスを表示するコマンドは？",
-                        hint: "Print Working Directory の略。実行すると絶対パスが表示されます。",
-                        answer: "pwd",
-                        options: [
-                            CommandOption(label: "pwd", command: "pwd", icon: "mappin.circle.fill"),
-                            CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                            CommandOption(label: "cd ..", command: "cd", icon: "chevron.right"),
-                        ],
-                        simulatedOutput: "/var/www/html/project/src",
-                        successMessage: "✅ 完璧！現在地が確認できました"
+                        scenario: "作業環境には同じ名前のメモが複数のフォルダにあります。編集する前に、いま作業している場所がどこか確認します。現在地はまだ分かっていません。",
+                        prompt: "今いる場所を変更せずに絶対パスを表示するコマンドを入力してください。今回はファイル名を指定する必要はありません。",
+                        hint: "現在の作業ディレクトリ（Print Working Directory）を表示する操作を使います。",
+                        answer: locatePractice.command,
+                        options: [],
+                        simulatedOutput: locatePractice.simulatedOutput,
+                        successMessage: "✅ 変更前に現在地を確認しました",
+                        typedPractice: locatePractice
                     ))
                 ),
                 Lesson(
@@ -523,17 +522,14 @@ let basicsCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 6,
                     content: .quest(QuestLesson(
-                        scenario: "あなたは /var/www/html にいます。src サブフォルダに移動して、そこのファイルを確認する必要があります。",
-                        prompt: "現在位置から src フォルダに移動するコマンドは？",
-                        hint: "cd src で移動できます。相対パスを使用します。",
-                        answer: "cd",
-                        options: [
-                            CommandOption(label: "cd src", command: "cd", icon: "chevron.right"),
-                            CommandOption(label: "ls src", command: "ls", icon: "list.bullet"),
-                            CommandOption(label: "pwd src", command: "pwd", icon: "mappin.circle.fill"),
-                        ],
-                        simulatedOutput: "user@server:/var/www/html$ cd src\nuser@server:/var/www/html/src$",
-                        successMessage: "✅ src に移動！プロンプトのパスが変わったことに注目。pwd で確認できます。"
+                        scenario: "現在は /home/learner/workshop にいます。その中に既存の examples フォルダがあります。次の作業の起点を examples に変更したい。ファイル自体は移動しません。",
+                        prompt: "examples/ に作業場所を変更する完全なコマンドを入力してください。実行後に pwd と一覧で移動先を確認します。",
+                        hint: "cd の後に、今いる場所を基準としたフォルダ名、または絶対パスを指定します。",
+                        answer: enterExamplePractice.command,
+                        options: [],
+                        simulatedOutput: enterExamplePractice.simulatedOutput,
+                        successMessage: "✅ examples に移動し、作業場所を確認しました",
+                        typedPractice: enterExamplePractice
                     ))
                 ),
                 // ─── 問題（クイズ）────────────────────────────────────────
