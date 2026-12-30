@@ -280,3 +280,46 @@ extension CurriculumDataTests {
         XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { $0.example?.contains(quest.answer) == true })
     }
 }
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testTypedAdjacentQuestFixturesAndFeedback() throws {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let typed = lessons.compactMap { lesson -> (Lesson, QuestLesson)? in
+            guard case .quest(let quest) = lesson.content, quest.typedPractice != nil else { return nil }
+            return (lesson, quest)
+        }
+        XCTAssertEqual(typed.count, 4)
+        for (lesson, quest) in typed {
+            let practice = try XCTUnwrap(quest.typedPractice)
+            XCTAssertEqual(quest.answer, practice.command)
+            XCTAssertTrue(quest.options.isEmpty)
+            XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+            XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { $0.example?.contains(quest.answer) == true })
+            XCTAssertNil(practice.errorMessage(for: quest.answer))
+            XCTAssertNotNil(practice.errorMessage(for: quest.answer + " extra"))
+            XCTAssertNotNil(practice.errorMessage(for: quest.answer + "; ls"))
+            XCTAssertTrue(practice.simulatedOutput.contains("[模擬確認]"))
+        }
+        let move = MovePractice(source: "draft.log", directory: "records")
+        XCTAssertNil(move.errorMessage(for: "mv draft.log records"))
+        XCTAssertTrue(try XCTUnwrap(move.errorMessage(for: "mv records/ draft.log")).contains("逆"))
+        XCTAssertTrue(try XCTUnwrap(move.errorMessage(for: "cp draft.log records/")).contains("元にも"))
+        XCTAssertTrue(move.simulatedOutput.contains("$ ls\nrecords/\n"))
+        XCTAssertTrue(move.simulatedOutput.contains("$ ls records/\ndraft.log"))
+
+        let list = ListDetailsPractice(directory: "reports")
+        XCTAssertNil(list.errorMessage(for: "ls reports -l"))
+        XCTAssertTrue(try XCTUnwrap(list.errorMessage(for: "ls reports")).contains("-l"))
+        XCTAssertTrue(try XCTUnwrap(list.errorMessage(for: "ls -l other")).contains("reports/"))
+        XCTAssertTrue(list.simulatedOutput.contains("-rw-r--r--"))
+        XCTAssertTrue(list.simulatedOutput(for: "ls reports -l").contains("$ ls reports -l"))
+
+        let touch = TouchPractice(filename: "review.sh")
+        XCTAssertTrue(try XCTUnwrap(touch.errorMessage(for: "mkdir review.sh")).contains("ディレクトリ"))
+        XCTAssertNotNil(touch.errorMessage(for: "touch"))
+        XCTAssertNotNil(touch.errorMessage(for: "touch other.sh"))
+        XCTAssertTrue(touch.simulatedOutput.contains("0 review.sh"))
+    }
+}

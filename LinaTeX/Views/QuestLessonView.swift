@@ -40,12 +40,12 @@ struct QuestLessonView: View {
                 state: vm.currentLessonState
             )
 
-            if quest.copyPractice != nil {
+            if let practice = quest.typedPractice {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("コマンドを組み立てる")
                         .font(.headline)
                         .foregroundColor(ModernTheme.textPrimary)
-                    Text("コマンド → コピー元 → コピー先")
+                    Text(practice.inputStructure)
                         .font(.subheadline)
                         .foregroundColor(ModernTheme.textSecondary)
                     TextField("コマンドを入力", text: $vm.userInput)
@@ -100,7 +100,7 @@ struct QuestLessonView: View {
                         impact.impactOccurred()
                         let previousInput = vm.userInput
                         vm.retry()
-                        if quest.copyPractice != nil {
+                        if quest.typedPractice != nil {
                             vm.userInput = previousInput
                             commandFocused = true
                         }
@@ -146,7 +146,7 @@ struct QuestLessonView: View {
         }
         .padding(.horizontal, 20)
         .onDisappear {
-            if quest.copyPractice != nil { vm.cancelCopyPracticeExecution() }
+            if quest.typedPractice != nil { vm.cancelTypedPracticeExecution() }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: vm.currentLessonState)
         .overlay(

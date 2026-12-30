@@ -171,12 +171,32 @@ struct QuestLesson {
     let simulatedOutput: String
     let successMessage: String
     // Opt-in: other existing quests keep their original choice-based practice.
-    var copyPractice: CopyPractice? = nil
+    var typedPractice: (any TypedPractice)? = nil
+    var copyPractice: CopyPractice? { typedPractice as? CopyPractice }
+}
+
+// A narrow per-exercise contract, never an interpreter or a filesystem interface.
+protocol TypedPractice {
+    var command: String { get }
+    var inputStructure: String { get }
+    var reflectionPrompt: String { get }
+    var reflectionExplanation: String { get }
+    var simulatedOutput: String { get }
+    func errorMessage(for input: String) -> String?
+}
+
+extension TypedPractice {
+    func simulatedOutput(for input: String) -> String {
+        simulatedOutput.replacingOccurrences(of: "$ \(command)\n", with: "$ \(normalizedCommandLine(input))\n")
+    }
 }
 
 /// Local teaching exercise, not a shell parser or a filesystem API.
 /// Only the two plain filenames shown in the exercise are accepted.
-struct CopyPractice {
+struct CopyPractice: TypedPractice {
+    var inputStructure: String { "コマンド → コピー元 → コピー先" }
+    var reflectionPrompt: String { "コピー元とコピー先の順序を逆にすると、何が起きそうですか？ 実行後に何を確認すれば、元の内容を残せたと判断できるでしょう？" }
+    var reflectionExplanation: String { "コピー元は今あるファイル、コピー先は新しく作る控えです。順序を逆にすれば存在しないファイルを元にしようとします。実践ではファイル名と両方の内容を確認してみましょう。" }
     let source: String
     let destination: String
 
@@ -228,6 +248,115 @@ struct CopyPractice {
         guard parts[2] == destination else {
             return "2番目の引数が違います。新しく作る控えの名前（\(destination)）を指定しましょう。"
         }
+        return nil
+    }
+}
+
+struct MovePractice: TypedPractice {
+    let source: String
+    let directory: String
+    var command: String { "mv \(source) \(directory)/" }
+    var inputStructure: String { "コマンド → 移動元 → 移動先" }
+    var reflectionPrompt: String { "移動と複製では、実行後に元の場所に残るファイルはどう違いますか？" }
+    var reflectionExplanation: String { "整理のために移動するなら、元の場所には残さず、移動先に同じファイルがあることを確認します。複製とは目的が違います。" }
+
+    var simulatedOutput: String {
+        var current = [source]
+        var archived: [String] = []
+        let before = current.joined(separator: "  ")
+        if let index = current.firstIndex(of: source) {
+            archived.append(current.remove(at: index))
+        }
+        return """
+        user@linux:~/project$ ls
+        \(before)  \(directory)/
+        user@linux:~/project$ \(command)
+        user@linux:~/project$ ls
+        \(current.isEmpty ? directory + "/" : current.joined(separator: "  "))
+        user@linux:~/project$ ls \(directory)/
+        \(archived.joined(separator: "  "))
+        [模擬確認] 元の場所には残らず、移動先にあります。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "コマンドを入力してください。" }
+        if verb == "cp" { return "cp では元にもファイルが残ります。今回は二重に残さず移動する必要があります。" }
+        if verb == "rm" { return "rm は削除です。ファイルを保管する目的に合いません。" }
+        guard verb == "mv" else { return "内容を保ちながら場所を変更する操作を選びましょう。" }
+        guard parts.count == 3 else { return "移動元のファイル名と移動先のディレクトリ名を、順番に2つ指定しましょう。" }
+        if [directory, directory + "/"].contains(parts[1]) && parts[2] == source {
+            return "移動元と移動先が逆です。最初は保管したいファイル、次に既にある保管先を指定しましょう。"
+        }
+        guard parts[1] == source else { return "移動元は \(source) です。別のファイルを移動しないよう確認しましょう。" }
+        guard [directory, directory + "/"].contains(parts[2]) else { return "今回の移動先は \(directory)/ です。保管先の名前を確認しましょう。" }
+        return nil
+    }
+}
+
+struct ListDetailsPractice: TypedPractice {
+    let directory: String
+    var command: String { "ls -l \(directory)" }
+    var inputStructure: String { "コマンド → オプション → 対象ディレクトリ" }
+    var reflectionPrompt: String { "名前の一覧だけで、ファイルの大きさや権限まで判断できますか？" }
+    var reflectionExplanation: String { "長形式では権限、所有者、サイズ、更新時刻などが分かります。対象のフォルダを指定することで、現在地を変更せずに調べられます。" }
+    var simulatedOutput: String {
+        """
+        user@linux:~/project$ \(command)
+        total 8
+        -rw-r--r--  1 user user  128 Dec 30 10:00 daily.txt
+        drwxr-xr-x  2 user user 4096 Dec 30 09:00 completed
+        [模擬確認] 名前に加え、権限やサイズ、更新時刻を確認できます。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "コマンドを入力してください。" }
+        if verb == "pwd" { return "pwd は現在地を表示します。指定フォルダ内の情報は表示しません。" }
+        if verb == "cat" { return "cat はファイル内容を読み取ります。ファイル一覧や権限の確認ではありません。" }
+        if verb == "cd" { return "cd は現在地を移動させる操作です。今回は移動せず一覧を確認しましょう。" }
+        guard verb == "ls" else { return "フォルダの中にある名前と詳細情報を表示する操作を選びましょう。" }
+        let args = Array(parts.dropFirst())
+        guard args.contains("-l") else { return "長形式の -l が必要です。名前だけでは権限やサイズが分かりません。今回は -l 単独を指定しましょう。" }
+        guard args.contains(directory) || args.contains(directory + "/") else { return "現在地ではなく \(directory)/ の中を指定してください。" }
+        guard args.count == 2 else { return "今回は -l と対象ディレクトリの2つだけを指定してください。" }
+        return nil
+    }
+}
+
+struct TouchPractice: TypedPractice {
+    let filename: String
+    var command: String { "touch \(filename)" }
+    var inputStructure: String { "コマンド → 新しいファイル名" }
+    var reflectionPrompt: String { "空のファイルを用意することと、スクリプトを書いて実行できるようにすることは同じでしょうか？" }
+    var reflectionExplanation: String { "touch は新規の空ファイルを作るか、既存ファイルの時刻を更新します。スクリプトの内容や実行権限は別の手順です。" }
+    var simulatedOutput: String {
+        var files = ["README.txt": 24]
+        let before = files.keys.sorted().joined(separator: "  ")
+        if files[filename] == nil { files[filename] = 0 }
+        return """
+        user@linux:~/project$ ls
+        \(before)
+        user@linux:~/project$ \(command)
+        user@linux:~/project$ ls
+        \(files.keys.sorted().joined(separator: "  "))
+        user@linux:~/project$ wc -c \(filename)
+        \(files[filename] ?? 0) \(filename)
+        [模擬確認] 空のファイルを用意しました。スクリプトの実行はまだ行っていません。
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "コマンドを入力してください。" }
+        if verb == "mkdir" { return "mkdir はディレクトリを作成します。今回は空の通常ファイルを用意します。" }
+        if ["nano", "vi"].contains(verb) { return "エディタは内容を編集するときに役立ちます。今回は書き込みせず、空ファイルを用意する操作を選びましょう。" }
+        if verb == "chmod" { return "chmod は既に存在するファイルの権限を変更します。まず空ファイルを作ります。" }
+        guard verb == "touch" else { return "内容を書かずに空ファイルを用意する操作を選びましょう。" }
+        guard parts.count == 2 else { return "新しく用意するファイル名を1つ指定してください。" }
+        guard parts[1] == filename else { return "今回必要なのは \(filename) です。他の名前では目的を満たしません。" }
         return nil
     }
 }

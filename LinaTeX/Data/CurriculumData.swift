@@ -6,6 +6,9 @@ import SwiftUI
 
 // MARK: - Basics Course
 private let configCopyPractice = CopyPractice(source: "config.txt", destination: "config_backup.txt")
+private let archiveMovePractice = MovePractice(source: "draft.log", directory: "records")
+private let reportListPractice = ListDetailsPractice(directory: "reports")
+private let scriptTouchPractice = TouchPractice(filename: "review.sh")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -42,7 +45,7 @@ let basicsCourseLessons: [Lesson] = [
             options: [],
             simulatedOutput: configCopyPractice.simulatedOutput,
             successMessage: "✅ 元の設定を残し、控えを作成しました",
-            copyPractice: configCopyPractice
+            typedPractice: configCopyPractice
         ))
     ),
     // mv - Move/Rename Files
@@ -73,17 +76,14 @@ let basicsCourseLessons: [Lesson] = [
         emoji: "🎯",
         estimatedMinutes: 6,
         content: .quest(QuestLesson(
-            scenario: "プロジェクトの一時ログファイル temp.log を、archive フォルダに移動して整理する必要があります。",
-            prompt: "temp.log ファイルを archive/ ディレクトリに移動するコマンドは？",
-            hint: "mv temp.log archive/ で移動できます。スラッシュでディレクトリを指定します。",
-            answer: "mv",
-            options: [
-                CommandOption(label: "mv", command: "mv", icon: "arrow.right"),
-                CommandOption(label: "cp", command: "cp", icon: "doc.on.doc"),
-                CommandOption(label: "rm", command: "rm", icon: "trash"),
-            ],
-            simulatedOutput: "user@linux:~/project$ mv temp.log archive/\nuser@linux:~/project$ ls archive/\ntemp.log",
-            successMessage: "✅ ファイルが archive/ に移動されました"
+            scenario: "今のフォルダに draft.log と既存の records フォルダがあります。処理済みのログを整理し、元の場所には残さないことが目的です。",
+            prompt: "draft.log を records/ に移す完全なコマンドを入力してください。移動後に元の場所と保管先を確認します。",
+            hint: "移動には mv を使います。最初に移動元、次に移動先を指定します。",
+            answer: archiveMovePractice.command,
+            options: [],
+            simulatedOutput: archiveMovePractice.simulatedOutput,
+            successMessage: "✅ 元の場所に残さず records/ に移動しました",
+            typedPractice: archiveMovePractice
         ))
     ),
     // rm - Remove Files
@@ -484,17 +484,14 @@ let basicsCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 6,
                     content: .quest(QuestLesson(
-                        scenario: "プロジェクトフォルダに移動しました。フォルダの内容を確認して、どんなファイルがあるかを把握する必要があります。",
-                        prompt: "フォルダ内のファイルとサブフォルダを詳細情報付きで表示するコマンドは？",
-                        hint: "ls -l で詳細情報（権限、サイズ、更新日時）が表示されます。",
-                        answer: "ls",
-                        options: [
-                            CommandOption(label: "ls -l", command: "ls", icon: "list.bullet"),
-                            CommandOption(label: "pwd", command: "pwd", icon: "mappin.circle.fill"),
-                            CommandOption(label: "cat", command: "cat", icon: "doc.text"),
-                        ],
-                        simulatedOutput: "drwxr-xr-x  src\n-rw-r--r--  README.md\ndrwxr-xr-x  tests",
-                        successMessage: "✅ ファイル一覧が表示されました"
+                        scenario: "プロジェクト内の reports フォルダにあるファイルの権限・サイズを調べたい。現在の作業場所は変更しません。",
+                        prompt: "reports の内容を長形式（-l）で表示する完全なコマンドを入力してください。今回は -l 単独を使います。",
+                        hint: "一覧を表示するコマンドに長形式のオプション、対象フォルダを指定します。",
+                        answer: reportListPractice.command,
+                        options: [],
+                        simulatedOutput: reportListPractice.simulatedOutput,
+                        successMessage: "✅ reports の名前・権限・サイズを確認しました",
+                        typedPractice: reportListPractice
                     ))
                 ),
                 Lesson(
@@ -1027,17 +1024,14 @@ let advancedCourse = Course(
                     emoji: "🎯",
                     estimatedMinutes: 8,
                     content: .quest(QuestLesson(
-                        scenario: "毎日データをバックアップするスクリプトが必要です。新しいスクリプトファイルを作成し、実行可能にしましょう。",
-                        prompt: "新しいスクリプトファイル backup.sh を作成するコマンドは？",
-                        hint: "touch backup.sh でスクリプトファイルを作成します。",
-                        answer: "touch",
-                        options: [
-                            CommandOption(label: "touch", command: "touch", icon: "doc.badge.plus"),
-                            CommandOption(label: "nano", command: "nano", icon: "square.and.pencil"),
-                            CommandOption(label: "vi", command: "vi", icon: "pencil.and.outline"),
-                        ],
-                        simulatedOutput: "user@linux:~$ touch backup.sh\nuser@linux:~$ ls backup.sh\nbackup.sh",
-                        successMessage: "✅ スクリプトファイルが作成されました"
+                        scenario: "後でスクリプトを書くために、新しい review.sh を用意します。まだそのファイルは存在しません。今は内容を書いたり実行したりする必要はありません。",
+                        prompt: "現在のフォルダに空の review.sh を作る完全なコマンドを入力してください。",
+                        hint: "touch は、存在しないファイル名を指定すると空のファイルを作ります。",
+                        answer: scriptTouchPractice.command,
+                        options: [],
+                        simulatedOutput: scriptTouchPractice.simulatedOutput,
+                        successMessage: "✅ 空のスクリプトファイルを用意しました",
+                        typedPractice: scriptTouchPractice
                     ))
                 ),
                 Lesson(

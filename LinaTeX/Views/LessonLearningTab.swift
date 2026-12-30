@@ -211,10 +211,10 @@ enum LessonDialogue {
             }
         case .quest(let quest):
             addCommand(quest.answer)
-            if quest.copyPractice != nil {
-                append(situation: "ガイドのメモの例とは別のファイルを使って、次は自分で試します。",
-                       prompt: "コピー元とコピー先の順序を逆にすると、何が起きそうですか？ 実行後に何を確認すれば、元の内容を残せたと判断できるでしょう？",
-                       explanation: "コピー元は今あるファイル、コピー先は新しく作る控えです。順序を逆にすれば存在しないファイルを元にしようとします。実践ではファイル名と両方の内容を確認してみましょう。",
+            if let practice = quest.typedPractice {
+                append(situation: "ガイドの例とは別の対象を使って、次は自分で試します。",
+                       prompt: practice.reflectionPrompt,
+                       explanation: practice.reflectionExplanation,
                        caution: "次は完全なコマンドを自分で入力します。実際のファイルには触れない模擬練習です。")
             } else {
                 append(situation: quest.scenario, prompt: quest.prompt,

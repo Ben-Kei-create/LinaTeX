@@ -131,7 +131,7 @@ extension AppViewModelTests {
         }
         // Cancel a pending simulation as if leaving the practice screen; it must not award XP.
         vm.executeQuest(quest, enteredCommand: quest.answer)
-        vm.cancelCopyPracticeExecution()
+        vm.cancelTypedPracticeExecution()
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.currentLessonState == .waiting)
         XCTAssertEqual(vm.totalXP, 0)
@@ -146,12 +146,50 @@ extension AppViewModelTests {
         vm.completeLesson(lesson)
         XCTAssertTrue(vm.isLessonCompleted(lesson))
         vm.resetLesson()
-        let legacyLesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "mv - ファイル移動クエスト" })
+        let legacyLesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "rm - ファイル削除クエスト" })
         guard case .quest(let legacyQuest) = legacyLesson.content else { return XCTFail("Expected legacy quest") }
-        XCTAssertNil(legacyQuest.copyPractice)
-        vm.executeQuest(legacyQuest, enteredCommand: "mv")
+        XCTAssertNil(legacyQuest.typedPractice)
+        vm.executeQuest(legacyQuest, enteredCommand: "rm")
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.currentLessonState == .correct)
         XCTAssertEqual(vm.terminalOutput, legacyQuest.simulatedOutput)
+    }
+}
+
+
+extension AppViewModelTests {
+    @MainActor
+    func testTypedAdjacentQuestsGradeWrongAndCorrectInputThroughViewModel() async throws {
+        let suite = "LinaTeX-TypedQuests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = AppViewModel(store: ProgressStore(defaults: defaults))
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let samples = [
+            ("mv - ファイル移動クエスト", "cp draft.log records/", "mv draft.log records"),
+            ("ls - ファイル一覧クエスト", "ls reports", "ls reports -l"),
+            ("bash スクリプト作成クエスト", "mkdir review.sh", "touch review.sh"),
+        ]
+        for (title, wrong, correct) in samples {
+            let lesson = try XCTUnwrap(lessons.first { $0.title == title })
+            guard case .quest(let quest) = lesson.content else { return XCTFail("Expected typed quest") }
+            let practice = try XCTUnwrap(quest.typedPractice)
+            let startingXP = vm.totalXP
+            vm.executeQuest(quest, enteredCommand: wrong)
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .wrong, title)
+            XCTAssertEqual(vm.totalXP, startingXP, title)
+            vm.retry()
+            vm.executeQuest(quest, enteredCommand: correct)
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .correct, title)
+            XCTAssertEqual(vm.terminalOutput, practice.simulatedOutput(for: correct), title)
+            XCTAssertTrue(vm.terminalOutput.contains("$ " + correct), title)
+            XCTAssertEqual(vm.totalXP, startingXP + 50, title)
+            XCTAssertFalse(vm.isLessonCompleted(lesson), title)
+            vm.completeLesson(lesson)
+            XCTAssertTrue(vm.isLessonCompleted(lesson), title)
+            vm.resetLesson()
+        }
     }
 }

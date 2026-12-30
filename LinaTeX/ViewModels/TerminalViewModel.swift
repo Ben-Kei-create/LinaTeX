@@ -168,15 +168,15 @@ class AppViewModel: ObservableObject {
         isExecuting = true
         let sessionID = typingSessionID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if quest.copyPractice != nil && self.typingSessionID != sessionID { return }
+            if quest.typedPractice != nil && self.typingSessionID != sessionID { return }
             let trimmed = normalizedCommandLine(enteredCommand)
-            let practiceError = quest.copyPractice?.errorMessage(for: trimmed)
-            let correct = quest.copyPractice != nil
+            let practiceError = quest.typedPractice?.errorMessage(for: trimmed)
+            let correct = quest.typedPractice != nil
                 ? practiceError == nil
                 : trimmed == normalizedCommandLine(quest.answer)
             if correct {
                 self.currentLessonState = .correct
-                self.terminalOutput = quest.copyPractice?.simulatedOutput ?? quest.simulatedOutput
+                self.terminalOutput = quest.typedPractice?.simulatedOutput(for: trimmed) ?? quest.simulatedOutput
                 self.addXP(50)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             } else {
@@ -189,8 +189,8 @@ class AppViewModel: ObservableObject {
         }
     }
 
-    /// Leaving the typed copy exercise must not award a delayed result on another screen.
-    func cancelCopyPracticeExecution() {
+    /// Leaving the typed exercise must not award a delayed result on another screen.
+    func cancelTypedPracticeExecution() {
         typingSessionID = UUID()
         isExecuting = false
     }
