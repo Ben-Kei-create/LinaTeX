@@ -211,9 +211,16 @@ enum LessonDialogue {
             }
         case .quest(let quest):
             addCommand(quest.answer)
-            append(situation: quest.scenario, prompt: quest.prompt,
-                   explanation: "作業の目的と対象を整理してから、コマンドを選びます。実践では選択肢を見て自分で判断し、出力で結果を確かめましょう。",
-                   caution: "次の実践では、ガイドの例から学んだことを使い、今回の目的に合う操作を自分で選びます。必要ならヒントを利用できます。")
+            if quest.copyPractice != nil {
+                append(situation: "ガイドのメモの例とは別のファイルを使って、次は自分で試します。",
+                       prompt: "コピー元とコピー先の順序を逆にすると、何が起きそうですか？ 実行後に何を確認すれば、元の内容を残せたと判断できるでしょう？",
+                       explanation: "コピー元は今あるファイル、コピー先は新しく作る控えです。順序を逆にすれば存在しないファイルを元にしようとします。実践ではファイル名と両方の内容を確認してみましょう。",
+                       caution: "次は完全なコマンドを自分で入力します。実際のファイルには触れない模擬練習です。")
+            } else {
+                append(situation: quest.scenario, prompt: quest.prompt,
+                       explanation: "作業の目的と対象を整理してから、コマンドを選びます。実践では選択肢を見て自分で判断し、出力で結果を確かめましょう。",
+                       caution: "次の実践では、ガイドの例から学んだことを使い、今回の目的に合う操作を自分で選びます。必要ならヒントを利用できます。")
+            }
         case .scenario(let scenario):
             append(situation: scenario.setup, prompt: "ゴールは「\(scenario.goal)」。いきなり操作せず、確認と変更をどんな順番で進めるか考えましょう。",
                    explanation: "状態を確認し、対象を決め、必要な操作だけ行い、結果を確認する。この順番を意識すると、問題の切り分けや誤操作の防止につながります。")

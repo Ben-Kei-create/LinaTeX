@@ -166,21 +166,33 @@ class AppViewModel: ObservableObject {
         guard !enteredCommand.isEmpty, !isTyping, !isExecuting, currentLessonState == .waiting else { return }
 
         isExecuting = true
+        let sessionID = typingSessionID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if quest.copyPractice != nil && self.typingSessionID != sessionID { return }
             let trimmed = normalizedCommandLine(enteredCommand)
-            if trimmed == normalizedCommandLine(quest.answer) {
+            let practiceError = quest.copyPractice?.errorMessage(for: trimmed)
+            let correct = quest.copyPractice != nil
+                ? practiceError == nil
+                : trimmed == normalizedCommandLine(quest.answer)
+            if correct {
                 self.currentLessonState = .correct
-                self.terminalOutput = quest.simulatedOutput
+                self.terminalOutput = quest.copyPractice?.simulatedOutput ?? quest.simulatedOutput
                 self.addXP(50)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             } else {
                 self.currentLessonState = .wrong
-                let hint = self.generateHint(for: trimmed, expectedAnswer: quest.answer)
+                let hint = practiceError.map { "❌ " + $0 } ?? self.generateHint(for: trimmed, expectedAnswer: quest.answer)
                 self.terminalOutput = hint
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             }
             self.isExecuting = false
         }
+    }
+
+    /// Leaving the typed copy exercise must not award a delayed result on another screen.
+    func cancelCopyPracticeExecution() {
+        typingSessionID = UUID()
+        isExecuting = false
     }
 
     func executeScenarioStep(_ step: ScenarioStep) {

@@ -93,3 +93,65 @@ class AppViewModelTests: XCTestCase {
         }
     }
 }
+
+
+extension AppViewModelTests {
+    @MainActor
+    func testCopyQuestRejectsIncompleteAndReversedInputAndRewardsOnlyValidCommand() async throws {
+        let suite = "LinaTeX-CopyQuest-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let vm = AppViewModel(store: store)
+        let lesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "cp - ファイル複製クエスト" })
+        guard case .quest(let quest) = lesson.content else { return XCTFail("Expected copy quest") }
+
+        // Guide completion persists separately and must not grant XP or mark the quest complete.
+        let turns = LessonDialogue.turns(for: lesson)
+        var guide = LessonDialogueProgress()
+        while !guide.finished {
+            let turn = turns[guide.index]
+            if !turn.choices.isEmpty { guide.selectedChoice = 0 }
+            guide.reveal(turn: turn)
+            guide.advance(count: turns.count)
+        }
+        store.saveGuideProgress(guide, for: lesson.id)
+        XCTAssertEqual(store.guideProgress(for: lesson.id)?.resumed(for: turns), guide)
+        XCTAssertFalse(vm.isLessonCompleted(lesson))
+        XCTAssertEqual(vm.totalXP, 0)
+
+        for (input, expectedFeedback) in [("cp", "引数が不足"), ("cp config_backup.txt config.txt", "逆"), ("mv config.txt config_backup.txt", "元の場所")] {
+            vm.executeQuest(quest, enteredCommand: input)
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .wrong)
+            XCTAssertTrue(vm.terminalOutput.contains(expectedFeedback))
+            XCTAssertEqual(vm.totalXP, 0)
+            XCTAssertFalse(vm.isLessonCompleted(lesson))
+            vm.retry()
+        }
+        // Cancel a pending simulation as if leaving the practice screen; it must not award XP.
+        vm.executeQuest(quest, enteredCommand: quest.answer)
+        vm.cancelCopyPracticeExecution()
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .waiting)
+        XCTAssertEqual(vm.totalXP, 0)
+        XCTAssertFalse(vm.isExecuting)
+
+        vm.executeQuest(quest, enteredCommand: quest.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .correct)
+        XCTAssertTrue(vm.terminalOutput.contains("config.txt  config_backup.txt"))
+        XCTAssertEqual(vm.totalXP, 50)
+        XCTAssertFalse(vm.isLessonCompleted(lesson))
+        vm.completeLesson(lesson)
+        XCTAssertTrue(vm.isLessonCompleted(lesson))
+        vm.resetLesson()
+        let legacyLesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "mv - ファイル移動クエスト" })
+        guard case .quest(let legacyQuest) = legacyLesson.content else { return XCTFail("Expected legacy quest") }
+        XCTAssertNil(legacyQuest.copyPractice)
+        vm.executeQuest(legacyQuest, enteredCommand: "mv")
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .correct)
+        XCTAssertEqual(vm.terminalOutput, legacyQuest.simulatedOutput)
+    }
+}

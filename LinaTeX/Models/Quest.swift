@@ -170,6 +170,66 @@ struct QuestLesson {
     let options: [CommandOption]
     let simulatedOutput: String
     let successMessage: String
+    // Opt-in: other existing quests keep their original choice-based practice.
+    var copyPractice: CopyPractice? = nil
+}
+
+/// Local teaching exercise, not a shell parser or a filesystem API.
+/// Only the two plain filenames shown in the exercise are accepted.
+struct CopyPractice {
+    let source: String
+    let destination: String
+
+    var command: String { "cp \(source) \(destination)" }
+
+    // A tiny deterministic fixture illustrates the before/after state without touching disk.
+    var simulatedOutput: String {
+        let initialFiles = [source: "mode=development"]
+        var files = initialFiles
+        files[destination] = files[source]
+        let list = files.keys.sorted().joined(separator: "  ")
+        return """
+        user@linux:~/project$ ls
+        \(initialFiles.keys.sorted().joined(separator: "  "))
+        user@linux:~/project$ \(command)
+        user@linux:~/project$ ls
+        \(list)
+        user@linux:~/project$ cat \(source)
+        \(files[source] ?? "")
+        user@linux:~/project$ cat \(destination)
+        \(files[destination] ?? "")
+        [模擬確認] 元と控えの内容は同じです。
+        """
+    }
+
+    /// A nil response means the complete command matches the requested operation.
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "コマンドを入力してください。" }
+        if verb == "mv" {
+            return "今回は元のファイルを残す必要があります。mv は移動・名前変更で、元の場所には残りません。複製する操作を選びましょう。"
+        }
+        if verb == "touch" {
+            return "touch は空のファイルを作るか時刻を更新します。元の設定内容を複製する操作ではありません。"
+        }
+        guard verb == "cp" else { return "元の設定内容を残しながら同じ内容を複製する操作を選びましょう。" }
+        guard parts.count == 3 else {
+            if parts.count < 3 {
+                return "引数が不足しています。cp の後にはコピー元、コピー先の順に、2つのファイル名を指定しましょう。"
+            }
+            return "この練習では、オプションなしでコピー元とコピー先の2つのファイル名を指定してください。"
+        }
+        if parts[1] == destination && parts[2] == source {
+            return "コピー元とコピー先が逆です。最初の引数は既にある元のファイル、次の引数は新しく作る控えの名前です。"
+        }
+        guard parts[1] == source else {
+            return "最初の引数が違います。編集前の元ファイル（\(source)）を指定しましょう。"
+        }
+        guard parts[2] == destination else {
+            return "2番目の引数が違います。新しく作る控えの名前（\(destination)）を指定しましょう。"
+        }
+        return nil
+    }
 }
 
 struct CommandOption: Identifiable {

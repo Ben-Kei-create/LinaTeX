@@ -8,6 +8,7 @@ struct QuestLessonView: View {
     @ObservedObject var vm: AppViewModel
     let lesson: Lesson
     @State private var showCompletion = false
+    @FocusState private var commandFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -39,16 +40,53 @@ struct QuestLessonView: View {
                 state: vm.currentLessonState
             )
 
-            CommandChoiceSection(
-                title: "選択肢",
-                options: quest.options,
-                selectedCommand: vm.userInput,
-                accentColor: course.level.modernColor,
-                isDisabled: vm.currentLessonState != .waiting
-            ) { option in
-                let impact = UIImpactFeedbackGenerator(style: .medium)
-                impact.impactOccurred()
-                vm.selectCommand(option)
+            if quest.copyPractice != nil {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("コマンドを組み立てる")
+                        .font(.headline)
+                        .foregroundColor(ModernTheme.textPrimary)
+                    Text("コマンド → コピー元 → コピー先")
+                        .font(.subheadline)
+                        .foregroundColor(ModernTheme.textSecondary)
+                    TextField("コマンドを入力", text: $vm.userInput)
+                        .font(.system(.body, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .focused($commandFocused)
+                        .disabled(vm.currentLessonState != .waiting || vm.isExecuting)
+                        .onSubmit {
+                            commandFocused = false
+                            vm.executeQuest(quest)
+                        }
+                        .padding(12)
+                        .frame(minHeight: 48)
+                        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(ModernTheme.border))
+                        .accessibilityLabel("実践コマンド入力")
+                    DisclosureGroup("ヒントを見る") {
+                        Text(quest.hint)
+                            .font(.subheadline)
+                            .foregroundColor(ModernTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8)
+                    }
+                    Text("教材内の模擬実行です。端末の実ファイルは操作しません。")
+                        .font(.caption)
+                        .foregroundColor(ModernTheme.textSecondary)
+                }
+            } else {
+                CommandChoiceSection(
+                    title: "選択肢",
+                    options: quest.options,
+                    selectedCommand: vm.userInput,
+                    accentColor: course.level.modernColor,
+                    isDisabled: vm.currentLessonState != .waiting
+                ) { option in
+                    let impact = UIImpactFeedbackGenerator(style: .medium)
+                    impact.impactOccurred()
+                    vm.selectCommand(option)
+                }
             }
 
             HStack(spacing: 10) {
@@ -60,20 +98,26 @@ struct QuestLessonView: View {
                     ) {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
+                        let previousInput = vm.userInput
                         vm.retry()
+                        if quest.copyPractice != nil {
+                            vm.userInput = previousInput
+                            commandFocused = true
+                        }
                     }
                 }
 
-                if vm.currentLessonState != .correct && vm.currentLessonState != .completed {
+                if vm.currentLessonState == .waiting {
                     PrimaryActionButton(
                         title: vm.isExecuting ? "実行中..." : "実行",
                         icon: vm.isExecuting ? "hourglass" : "play.fill",
                         style: .primary,
                         color: course.level.modernColor,
-                        disabled: vm.userInput.isEmpty || vm.isExecuting
+                        disabled: vm.userInput.isEmpty || vm.isExecuting || vm.isTyping
                     ) {
                         let impact = UIImpactFeedbackGenerator(style: .heavy)
                         impact.impactOccurred()
+                        commandFocused = false
                         vm.executeQuest(quest)
                     }
                 }
@@ -101,6 +145,9 @@ struct QuestLessonView: View {
             }
         }
         .padding(.horizontal, 20)
+        .onDisappear {
+            if quest.copyPractice != nil { vm.cancelCopyPracticeExecution() }
+        }
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: vm.currentLessonState)
         .overlay(
             showCompletion ? SuccessOverlayView {

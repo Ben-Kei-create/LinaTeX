@@ -5,6 +5,7 @@ import SwiftUI
 // Combines previously fragmented curriculum from multiple files
 
 // MARK: - Basics Course
+private let configCopyPractice = CopyPractice(source: "config.txt", destination: "config_backup.txt")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -34,17 +35,14 @@ let basicsCourseLessons: [Lesson] = [
         emoji: "🎯",
         estimatedMinutes: 6,
         content: .quest(QuestLesson(
-            scenario: "プロジェクトの重要な設定ファイルをバックアップする必要があります。",
-            prompt: "config.txt をバックアップ用に config_backup.txt として同じディレクトリにコピーするコマンドは？",
-            hint: "cp config.txt config_backup.txt でコピーできます。",
-            answer: "cp",
-            options: [
-                CommandOption(label: "cp", command: "cp", icon: "doc.on.doc"),
-                CommandOption(label: "mv", command: "mv", icon: "arrow.right"),
-                CommandOption(label: "cat", command: "cat", icon: "doc.text"),
-            ],
-            simulatedOutput: "user@linux:~/project$ cp config.txt config_backup.txt\nuser@linux:~/project$ ls\nconfig.txt  config_backup.txt",
-            successMessage: "✅ ファイルが正常にコピーされました"
+            scenario: "プロジェクトの設定を変更する前に控えを作ります。現在のフォルダに config.txt があり、config_backup.txt はまだ存在しません。元の設定はそのまま残してください。",
+            prompt: "config.txt と同じ内容の config_backup.txt を作る完全なコマンドを入力してください。実行後には、両方のファイルが存在することを確認します。",
+            hint: "複製には cp を使います。1番目の引数はコピー元、2番目はコピー先の名前です。",
+            answer: configCopyPractice.command,
+            options: [],
+            simulatedOutput: configCopyPractice.simulatedOutput,
+            successMessage: "✅ 元の設定を残し、控えを作成しました",
+            copyPractice: configCopyPractice
         ))
     ),
     // mv - Move/Rename Files

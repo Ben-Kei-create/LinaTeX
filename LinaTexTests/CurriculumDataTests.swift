@@ -249,3 +249,34 @@ extension CurriculumDataTests {
         XCTAssertTrue(progress.finished)
     }
 }
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testCopyPracticeRequiresBothArgumentsInCorrectOrder() throws {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let typed = lessons.compactMap { lesson -> (Lesson, QuestLesson)? in
+            guard case .quest(let quest) = lesson.content, quest.copyPractice != nil else { return nil }
+            return (lesson, quest)
+        }
+        XCTAssertEqual(typed.count, 1)
+        let (lesson, quest) = try XCTUnwrap(typed.first)
+        let practice = try XCTUnwrap(quest.copyPractice)
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: "cp - ファイル複製クエスト"))
+        XCTAssertEqual(quest.answer, practice.command)
+        XCTAssertNil(practice.errorMessage(for: practice.command))
+        XCTAssertNil(practice.errorMessage(for: "  cp   config.txt   config_backup.txt "))
+        XCTAssertTrue(try XCTUnwrap(practice.errorMessage(for: "cp")).contains("引数が不足"))
+        XCTAssertTrue(try XCTUnwrap(practice.errorMessage(for: "cp config.txt")).contains("引数が不足"))
+        XCTAssertTrue(try XCTUnwrap(practice.errorMessage(for: "cp config_backup.txt config.txt")).contains("逆"))
+        XCTAssertTrue(try XCTUnwrap(practice.errorMessage(for: "mv config.txt config_backup.txt")).contains("元の場所"))
+        XCTAssertTrue(try XCTUnwrap(practice.errorMessage(for: "touch config_backup.txt")).contains("空のファイル"))
+        XCTAssertNotNil(practice.errorMessage(for: "cp config.txt config.txt"))
+        XCTAssertNotNil(practice.errorMessage(for: "cp missing.txt config_backup.txt"))
+        XCTAssertNotNil(practice.errorMessage(for: practice.command + " extra.txt"))
+        XCTAssertNotNil(practice.errorMessage(for: practice.command + "; ls"))
+        XCTAssertEqual(practice.simulatedOutput.components(separatedBy: "mode=development").count, 3)
+        XCTAssertTrue(practice.simulatedOutput.contains("config.txt  config_backup.txt"))
+        XCTAssertFalse(LessonDialogue.turns(for: lesson).contains { $0.example?.contains(quest.answer) == true })
+    }
+}
