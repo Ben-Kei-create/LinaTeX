@@ -801,6 +801,132 @@ struct HTTPStatusPractice: TypedPractice {
     }
 }
 
+/// Transfer exercise over a single illustrative workspace. Each successful
+/// stage reconstructs the prior expected snapshot, then applies one bounded
+/// operation. No shell syntax is interpreted and no filesystem is touched.
+struct FileOrganizationPractice: TypedPractice {
+    enum Stage { case backup, archive, cleanup }
+    let stage: Stage
+
+    private let original = "settings.ini"
+    private let backup = "snapshot.ini"
+    private let log = "session.tmp"
+    private let directory = "archive"
+    private let disposable = "scratch.log"
+
+    private var copyPractice: CopyPractice { CopyPractice(source: original, destination: backup) }
+    private var movePractice: MovePractice { MovePractice(source: log, directory: directory) }
+
+    var command: String {
+        switch stage {
+        case .backup: return copyPractice.command
+        case .archive: return movePractice.command
+        case .cleanup: return "rm \(disposable)"
+        }
+    }
+    var inputStructure: String {
+        switch stage {
+        case .backup: return "コマンド → 元のファイル → 控えの名前"
+        case .archive: return "コマンド → 元の場所 → 保管先"
+        case .cleanup: return "コマンド → 確認済みの不要ファイル1件"
+        }
+    }
+    var reflectionPrompt: String {
+        switch stage {
+        case .backup: return "元と控えが両方必要なとき、移動と複製をどう選びますか？"
+        case .archive: return "保管したいファイルを元の場所にも残す必要はありますか？"
+        case .cleanup: return "削除前にどのファイルが不要だと確認できていますか？"
+        }
+    }
+    var reflectionExplanation: String {
+        switch stage {
+        case .backup: return "編集前の設定を残したいので、元を残して内容を複製します。"
+        case .archive: return "ログは後で読み返すので、削除せず既存の保管場所に移します。"
+        case .cleanup: return "確認済みの不要ファイルだけを指定します。削除は通常のゴミ箱に入らないので、実端末では削除前に確認やバックアップが大切です。"
+        }
+    }
+
+    private var initialFiles: [String: String] {
+        [original: "mode=review", log: "session complete", disposable: "temporary test output", "README.md": "keep me"]
+    }
+
+    private func apply(_ operation: Stage, to files: inout [String: String]) {
+        switch operation {
+        case .backup:
+            files[backup] = files[original]
+        case .archive:
+            if let contents = files.removeValue(forKey: log) {
+                files[directory + "/" + log] = contents
+            }
+        case .cleanup:
+            files.removeValue(forKey: disposable)
+        }
+    }
+
+    private func rootListing(_ files: [String: String]) -> String {
+        (files.keys.filter { !$0.contains("/") } + [directory + "/"]).sorted().joined(separator: "  ")
+    }
+    private func archiveListing(_ files: [String: String]) -> String {
+        let prefix = directory + "/"
+        let names = files.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }.sorted()
+        return names.isEmpty ? "(空)" : names.joined(separator: "  ")
+    }
+
+    var simulatedOutput: String {
+        var files = initialFiles
+        switch stage {
+        case .backup: break
+        case .archive: apply(.backup, to: &files)
+        case .cleanup:
+            apply(.backup, to: &files)
+            apply(.archive, to: &files)
+        }
+        let before = rootListing(files)
+        apply(stage, to: &files)
+        let after = rootListing(files)
+        let confirmation: String
+        switch stage {
+        case .backup:
+            confirmation = "元と控えがあり、内容は \(files[backup] ?? "") で同じです。"
+        case .archive:
+            confirmation = "設定と控えは残り、必要なログだけが保管先へ移りました。"
+        case .cleanup:
+            confirmation = "確認済みの不要ログだけを除きました。設定、控え、README、保管したログは残っています。"
+        }
+        return """
+        user@linux$ ls
+        \(before)
+        user@linux$ \(command)
+        user@linux$ ls
+        \(after)
+        user@linux$ ls \(directory)/
+        \(archiveListing(files))
+        [模擬確認] \(confirmation)
+        """
+    }
+
+    func errorMessage(for input: String) -> String? {
+        switch stage {
+        case .backup: return copyPractice.errorMessage(for: input)
+        case .archive: return movePractice.errorMessage(for: input)
+        case .cleanup:
+            let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+            guard let verb = parts.first else { return "確認済みの不要ログを削除するコマンドを入力してください。" }
+            if verb == "mv" { return "mv は別の場所に保管します。今回は不要だと確認済みのログ1件を取り除く目的です。" }
+            if verb == "rmdir" { return "rmdir は通常空のディレクトリを削除します。今回は通常ファイルが対象です。" }
+            guard verb == "rm" else { return "今回は確認済みの不要ファイルを削除する操作を選びましょう。" }
+            if parts == ["rm", disposable] || parts == ["rm", "--", disposable] { return nil }
+            if parts.contains("-i") {
+                return "実端末では -i で確認しながら削除するのも有用です。この模擬練習では既に削除対象を確認済みなので、対象名だけを明示してください。確認への自動応答は行いません。"
+            }
+            if parts.dropFirst().contains(where: { $0.contains("*") || $0.contains("?") || $0.contains("[") || ($0.hasPrefix("-") && $0 != "--") }) {
+                return "ワイルドカードや強制・再帰削除は不要です。確認済みの \(disposable) 一つだけを指定します。"
+            }
+            return "削除対象は \(disposable) 一件だけです。設定、控え、保管したログなどは削除しないよう、対象を確認しましょう。"
+        }
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

@@ -34,33 +34,53 @@ struct ShellHeader: View {
         self.action = action
     }
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .shellFont(.headline, weight: .bold)
-                    .foregroundColor(TerminalTheme.textPrimary)
-                    .lineLimit(1)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-                if let subtitle {
-                    Text(subtitle)
-                        .shellFont(.caption)
-                        .foregroundColor(TerminalTheme.textSecondary)
-                        .lineLimit(1)
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .shellFont(.headline, weight: .bold)
+                .foregroundColor(TerminalTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+
+            if let subtitle {
+                Text(subtitle)
+                    .shellFont(.caption)
+                    .foregroundColor(TerminalTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var backButton: some View {
+        Button(trailing, action: action)
+            .buttonStyle(ShellButtonStyle(kind: .outline))
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel("戻る")
+    }
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    backButton
+                    heading
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    heading
+                    backButton
                 }
             }
-
-            Spacer(minLength: 8)
-
-            Button(trailing, action: action)
-                .buttonStyle(ShellButtonStyle(kind: .outline))
-                .frame(width: 86, height: 36)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(TerminalTheme.bgSecondary)
         .overlay(Rectangle().fill(TerminalTheme.borderColor).frame(height: 1), alignment: .bottom)
     }
+
 }
 
 struct ShellPanel<Content: View>: View {
@@ -111,7 +131,7 @@ struct ShellSectionTitle: View {
                 Text(subtitle)
                     .shellFont(.caption2)
                     .foregroundColor(TerminalTheme.textTertiary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -147,12 +167,11 @@ struct ShellButtonStyle: ButtonStyle {
         configuration.label
             .shellFont(.caption, weight: .bold)
             .foregroundColor(foregroundColor)
-            .lineLimit(2)
             .multilineTextAlignment(.leading)
-            .minimumScaleFactor(0.78)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 42)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(background)
             .overlay(
                 RoundedRectangle(cornerRadius: TerminalTheme.buttonRadius, style: .continuous)

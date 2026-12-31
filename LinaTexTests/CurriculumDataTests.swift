@@ -414,7 +414,7 @@ extension CurriculumDataTests {
             if case .scenario(let scenario) = item.content { return scenario.steps.filter { $0.typedPractice != nil } }
             return []
         }
-        XCTAssertEqual(typedSteps.count, 3)
+        XCTAssertEqual(typedSteps.count, 6)
         let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
         for (step, practice) in zip(scenario.steps, practices) {
             XCTAssertEqual(step.answer, practice.command)
@@ -521,5 +521,47 @@ extension CurriculumDataTests {
         XCTAssertTrue(http.simulatedOutput.contains("Content-Type: application/json"))
         XCTAssertTrue(http.simulatedOutput.contains(#"{"state":"ready","items":3}"#))
         XCTAssertTrue(http.simulatedOutput.contains("実際のネットワーク通信"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testFileOrganizationTransferPreservesAndMovesOnlyIntendedFiles() throws {
+        let all = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let lesson = try XCTUnwrap(all.first { $0.title == "ファイル操作の複合シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected file organization scenario") }
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let guide = LessonDialogue.turns(for: lesson)
+        XCTAssertEqual(guide.count, 4)
+        let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
+        for (step, practice) in zip(scenario.steps, practices) {
+            XCTAssertTrue(step.options.isEmpty)
+            XCTAssertEqual(step.answer, practice.command)
+            XCTAssertNil(practice.errorMessage(for: practice.command))
+            XCTAssertNotNil(practice.errorMessage(for: practice.command + "; ls"))
+            XCTAssertFalse(guide.contains { $0.example?.contains(practice.command) == true })
+        }
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "mv settings.ini snapshot.ini")).contains("元の場所"))
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "cp snapshot.ini settings.ini")).contains("逆"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("settings.ini  snapshot.ini"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("mode=review"))
+
+        XCTAssertNil(practices[1].errorMessage(for: "mv session.tmp archive"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "cp session.tmp archive/")).contains("元にも"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("$ ls archive/\nsession.tmp"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("settings.ini  snapshot.ini"))
+
+        XCTAssertNil(practices[2].errorMessage(for: "rm -- scratch.log"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "rm *.log")).contains("ワイルドカード"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "rm -rf archive/")).contains("再帰削除"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "rm settings.ini")).contains("一件だけ"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "rm -i scratch.log")).contains("自動応答は行いません"))
+        let final = try XCTUnwrap(practices[2].simulatedOutput.components(separatedBy: "$ rm scratch.log\n").last)
+        XCTAssertTrue(final.contains("$ ls\nREADME.md  archive/  settings.ini  snapshot.ini"))
+        XCTAssertTrue(final.contains("$ ls archive/\nsession.tmp"))
+        XCTAssertFalse(final.contains("scratch.log"))
+        XCTAssertTrue(practices[2].simulatedOutput(for: "rm -- scratch.log").contains("$ rm -- scratch.log"))
     }
 }

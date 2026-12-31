@@ -23,7 +23,7 @@ struct CommandDictionaryView: View {
                 ShellHeader(
                     title: "Linuxコマンド辞典",
                     subtitle: "\(filteredEntries.count)件 / 基本から実務まで",
-                    trailing: "< BACK",
+                    trailing: "戻る",
                     action: {
                         vm.goBack()
                     }
@@ -40,7 +40,10 @@ struct CommandDictionaryView: View {
 
                         QuickReferencePanel()
 
-                        ShellSectionTitle(title: "コマンド一覧")
+                        Text("コマンド一覧")
+                            .font(.headline)
+                            .foregroundColor(ModernTheme.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
 
                         if filteredEntries.isEmpty {
                             EmptyDictionaryResultView()
@@ -89,8 +92,11 @@ private struct DictionarySearchPanel: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(ModernTheme.textTertiary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("検索文字を消去")
             }
         }
         .padding(12)
@@ -130,12 +136,14 @@ private struct CategoryFilterBar: View {
                         .foregroundColor(selectedCategory == category ? ModernTheme.primary : ModernTheme.textSecondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
+                        .frame(minHeight: 44)
                         .background(
                             RoundedRectangle(cornerRadius: 8)
                                 .fill(selectedCategory == category ? ModernTheme.primarySoft : ModernTheme.bgSubtle)
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedCategory == category ? .isSelected : [])
                 }
             }
             .padding(.vertical, 2)
@@ -190,69 +198,90 @@ private struct QuickReferencePanel: View {
 private struct CommandDictionaryCard: View {
     let entry: LinuxCommandEntry
     @State private var isExpanded = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var commandBadge: some View {
+        Text(entry.command)
+            .font(ModernFont.codeSmall)
+            .foregroundColor(ModernTheme.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(ModernTheme.primarySoft, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(entry.title)
+                .font(ModernFont.headlineSmall)
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(entry.summary)
+                .font(ModernFont.bodySmall)
+                .foregroundColor(ModernTheme.textSecondary)
+                .lineSpacing(3)
+                .lineLimit(isExpanded ? nil : 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var disclosure: some View {
+        Image(systemName: isExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundColor(ModernTheme.primary)
+            .accessibilityHidden(true)
+    }
 
     var body: some View {
-        ShellPanel(borderOpacity: isExpanded ? 0.34 : 0.2) {
-            VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                        isExpanded.toggle()
-                    }
-                } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        Text(entry.command)
-                            .font(ModernFont.codeSmall)
-                            .foregroundColor(ModernTheme.primary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(ModernTheme.primarySoft)
-                            )
-                            .lineLimit(1)
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(entry.title)
-                                .font(ModernFont.headlineSmall)
-                                .foregroundColor(ModernTheme.textPrimary)
-                                .lineLimit(2)
-
-                            Text(entry.summary)
-                                .font(ModernFont.bodySmall)
-                                .foregroundColor(ModernTheme.textSecondary)
-                                .lineSpacing(3)
-                                .lineLimit(isExpanded ? nil : 2)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Image(systemName: isExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(ModernTheme.primary)
-                    }
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                    isExpanded.toggle()
                 }
-                .buttonStyle(.plain)
-
-                if isExpanded {
-                    VStack(alignment: .leading, spacing: 12) {
-                        DictionaryDetailBlock(title: "基本形", text: entry.syntax)
-                        CodeBlock(code: entry.example)
-
-                        DictionaryBulletBlock(title: "使いどころ", items: entry.uses)
-
-                        if !entry.cautions.isEmpty {
-                            DictionaryBulletBlock(title: "注意", items: entry.cautions)
+            } label: {
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                commandBadge
+                                Spacer(minLength: 8)
+                                disclosure
+                            }
+                            summary
                         }
-
-                        if !entry.related.isEmpty {
-                            RelatedCommandRow(commands: entry.related)
+                    } else {
+                        HStack(alignment: .top, spacing: 12) {
+                            commandBadge
+                            summary
+                            disclosure
                         }
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "展開中" : "折りたたみ中")
+            .accessibilityHint(isExpanded ? "詳細を閉じる" : "詳細を表示する")
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    DictionaryDetailBlock(title: "基本形", text: entry.syntax)
+                    CodeBlock(code: entry.example)
+
+                    DictionaryBulletBlock(title: "使いどころ", items: entry.uses)
+
+                    if !entry.cautions.isEmpty {
+                        DictionaryBulletBlock(title: "注意", items: entry.cautions)
+                    }
+
+                    if !entry.related.isEmpty {
+                        RelatedCommandRow(commands: entry.related)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .modernCard(padding: 14, cornerRadius: 14)
     }
 }
 
@@ -264,10 +293,10 @@ private struct DictionaryDetailBlock: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .shellFont(.caption2, weight: .bold)
-                .foregroundColor(TerminalTheme.bluePrimary)
+                .foregroundColor(ModernTheme.primary)
             Text(text)
                 .shellFont(.caption)
-                .foregroundColor(TerminalTheme.textSecondary)
+                .foregroundColor(ModernTheme.textSecondary)
                 .lineSpacing(3)
         }
     }
@@ -281,17 +310,17 @@ private struct DictionaryBulletBlock: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .shellFont(.caption2, weight: .bold)
-                .foregroundColor(TerminalTheme.bluePrimary)
+                .foregroundColor(ModernTheme.primary)
 
             ForEach(items, id: \.self) { item in
                 HStack(alignment: .top, spacing: 8) {
                     Circle()
-                        .fill(TerminalTheme.emeraldPrimary)
+                        .fill(ModernTheme.primary)
                         .frame(width: 5, height: 5)
                         .padding(.top, 6)
                     Text(item)
                         .shellFont(.caption)
-                        .foregroundColor(TerminalTheme.textSecondary)
+                        .foregroundColor(ModernTheme.textSecondary)
                         .lineSpacing(3)
                 }
             }
@@ -301,23 +330,24 @@ private struct DictionaryBulletBlock: View {
 
 private struct RelatedCommandRow: View {
     let commands: [String]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("一緒に覚える")
                 .shellFont(.caption2, weight: .bold)
-                .foregroundColor(TerminalTheme.bluePrimary)
+                .foregroundColor(ModernTheme.primary)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], alignment: .leading, spacing: 6) {
+            LazyVGrid(columns: [dynamicTypeSize.isAccessibilitySize ? GridItem(.flexible()) : GridItem(.adaptive(minimum: 100), spacing: 6)], alignment: .leading, spacing: 6) {
                 ForEach(commands, id: \.self) { command in
                     Text(command)
                         .font(.system(.caption2, design: .monospaced).weight(.bold))
-                        .foregroundColor(TerminalTheme.greenTertiary)
+                        .foregroundColor(ModernTheme.primary)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 6)
                         .background(
                             RoundedRectangle(cornerRadius: TerminalTheme.buttonRadius, style: .continuous)
-                                .fill(TerminalTheme.emeraldSoft.opacity(0.7))
+                                .fill(ModernTheme.primarySoft)
                         )
                 }
             }
@@ -327,16 +357,16 @@ private struct RelatedCommandRow: View {
 
 private struct EmptyDictionaryResultView: View {
     var body: some View {
-        ShellPanel(borderOpacity: 0.18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("該当するコマンドが見つかりません")
-                    .shellFont(.headline, weight: .bold)
-                    .foregroundColor(TerminalTheme.textPrimary)
-                Text("短い単語やカテゴリで探してみてください。")
-                    .shellFont(.caption)
-                    .foregroundColor(TerminalTheme.textSecondary)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("該当するコマンドが見つかりません")
+                .font(.headline)
+                .foregroundColor(ModernTheme.textPrimary)
+            Text("短い単語やカテゴリで探してみてください。")
+                .font(.subheadline)
+                .foregroundColor(ModernTheme.textSecondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modernCard(padding: 14, cornerRadius: 14)
     }
 }
 

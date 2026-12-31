@@ -20,6 +20,9 @@ private let teamIdentityPractice = IdentityPractice(username: "learner", uid: 10
 private let teamPermissionPractice = PermissionPractice(filename: "audit.sh")
 private let labSSHPractice = SSHLoginPractice(username: "trainee", hostname: "lab.example.test")
 private let statusHTTPPractice = HTTPStatusPractice(endpoint: "https://api.example.test/status")
+private let transferBackupPractice = FileOrganizationPractice(stage: .backup)
+private let transferArchivePractice = FileOrganizationPractice(stage: .archive)
+private let transferCleanupPractice = FileOrganizationPractice(stage: .cleanup)
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -144,44 +147,35 @@ let basicsCourseLessons: [Lesson] = [
         emoji: "📋",
         estimatedMinutes: 15,
         content: .scenario(ScenarioLesson(
-            setup: "プロジェクトの複数ファイルを整理し、バックアップを作成します。",
-            goal: "cp と mv を組み合わせてファイルを管理する",
+            setup: "新しいレビュー用プロジェクトを整理します。settings.ini は後で編集するため控えが必要です。session.tmp は後で調査するので archive/ に保管し、scratch.log は確認済みの不要な試験ログです。README.md は残します。すべて模擬ファイルです。",
+            goal: "残す・移す・取り除くという異なる目的を見極め、各操作後の状態を確かめる",
             steps: [
                 ScenarioStep(
-                    prompt: "重要なファイル config.txt をバックアップします（config_backup.txt に）",
-                    hint: "cp config.txt config_backup.txt",
-                    answer: "cp",
-                    options: [
-                        CommandOption(label: "cp", command: "cp", icon: "doc.on.doc"),
-                        CommandOption(label: "mv", command: "mv", icon: "arrow.right"),
-                        CommandOption(label: "mkdir", command: "mkdir", icon: "folder"),
-                    ],
-                    simulatedOutput: "user@linux:~/project$ cp config.txt config_backup.txt\nuser@linux:~/project$"
+                    prompt: "編集前の settings.ini を残し、同じ中身の snapshot.ini を新しく用意します。実行後、元と控えは両方あるでしょうか？",
+                    hint: "元を残す操作を選び、最初に元のファイル名、次に新しい控えの名前を指定します。",
+                    answer: transferBackupPractice.command,
+                    options: [],
+                    simulatedOutput: transferBackupPractice.simulatedOutput,
+                    typedPractice: transferBackupPractice
                 ),
                 ScenarioStep(
-                    prompt: "temp.log ファイルを archive フォルダに移動します。",
-                    hint: "mv temp.log archive/",
-                    answer: "mv",
-                    options: [
-                        CommandOption(label: "mv", command: "mv", icon: "arrow.right"),
-                        CommandOption(label: "cp", command: "cp", icon: "doc.on.doc"),
-                        CommandOption(label: "rm", command: "rm", icon: "trash"),
-                    ],
-                    simulatedOutput: "user@linux:~/project$ mv temp.log archive/\nuser@linux:~/project$"
+                    prompt: "session.tmp は後で調査します。元の場所には残さず、既存の archive/ に保管してください。設定と控えには触れません。",
+                    hint: "後から必要なファイルなので削除はしません。二重に残さず、保管先のディレクトリを指定します。",
+                    answer: transferArchivePractice.command,
+                    options: [],
+                    simulatedOutput: transferArchivePractice.simulatedOutput,
+                    typedPractice: transferArchivePractice
                 ),
                 ScenarioStep(
-                    prompt: "古いログファイル old_run.log を削除します。",
-                    hint: "rm old_run.log",
-                    answer: "rm",
-                    options: [
-                        CommandOption(label: "rm", command: "rm", icon: "trash"),
-                        CommandOption(label: "mv", command: "mv", icon: "arrow.right"),
-                        CommandOption(label: "rmdir", command: "rmdir", icon: "trash.fill"),
-                    ],
-                    simulatedOutput: "user@linux:~/project$ rm old_run.log\nuser@linux:~/project$"
+                    prompt: "scratch.log は不要だと確認済みです。この1件だけを取り除き、設定・控え・README・保管したログは残してください。ワイルドカードや強制オプションは不要です。",
+                    hint: "確認済みの不要ファイル名だけを明示します。実端末では確認やバックアップが大切です。この練習は模擬環境だけです。",
+                    answer: transferCleanupPractice.command,
+                    options: [],
+                    simulatedOutput: transferCleanupPractice.simulatedOutput,
+                    typedPractice: transferCleanupPractice
                 ),
             ],
-            finaleMessage: "✅ プロジェクトファイルの整理完了！"
+            finaleMessage: "✅ 目的ごとに操作を選び、必要なファイルを残せました！"
         ))
     ),
     // Basics quiz (Chapter 3)

@@ -341,3 +341,45 @@ extension AppViewModelTests {
         XCTAssertEqual(store.completedLessonIDs, [quiz.id.uuidString])
     }
 }
+
+
+extension AppViewModelTests {
+    @MainActor
+    func testFileTransferScenarioGradingRejectsWrongIntentAndPreservesProgress() async throws {
+        let suite = "LinaTeX-FileTransfer-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let vm = AppViewModel(store: store)
+        let course = try XCTUnwrap(vm.courses.first(where: { course in
+            course.chapters.flatMap(\.lessons).contains { $0.title == "ファイル操作の複合シナリオ" }
+        }))
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "ファイル操作の複合シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected scenario") }
+        vm.navigationPath = [.courseDetail(course), .lesson(lesson, course)]
+        let incorrect = ["mv settings.ini snapshot.ini", "cp session.tmp archive/", "rm *.log"]
+        let correct = ["cp settings.ini snapshot.ini", "mv session.tmp archive", "rm -- scratch.log"]
+        XCTAssertEqual(scenario.steps.count, correct.count)
+        for (index, step) in scenario.steps.enumerated() {
+            let startXP = vm.totalXP
+            vm.executeScenarioStep(step, enteredCommand: incorrect[index])
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .wrong)
+            XCTAssertEqual(vm.totalXP, startXP)
+            XCTAssertFalse(vm.isLessonCompleted(lesson))
+            vm.retry()
+            vm.executeScenarioStep(step, enteredCommand: correct[index])
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .correct)
+            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
+            XCTAssertFalse(vm.isLessonCompleted(lesson))
+            if index < scenario.steps.count - 1 { vm.nextStep() }
+        }
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.navigationPath, [.courseDetail(course)])
+        XCTAssertTrue(vm.isLessonCompleted(lesson))
+        XCTAssertEqual(store.completedLessonIDs, [lesson.id.uuidString])
+        XCTAssertEqual(vm.totalXP, 190)
+    }
+}
