@@ -23,6 +23,9 @@ private let statusHTTPPractice = HTTPStatusPractice(endpoint: "https://api.examp
 private let transferBackupPractice = FileOrganizationPractice(stage: .backup)
 private let transferArchivePractice = FileOrganizationPractice(stage: .archive)
 private let transferCleanupPractice = FileOrganizationPractice(stage: .cleanup)
+private let publishPermissionPractice = PermissionPractice(filename: "publish.sh", before: "644", target: "755")
+private let privatePermissionPractice = PermissionPractice(filename: "access-note.txt", before: "640", target: "400")
+private let sharedPermissionPractice = PermissionPractice(filename: "review-notes.txt", before: "644", target: "660")
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -866,44 +869,35 @@ let standardCourse = Course(
                     emoji: "🔐",
                     estimatedMinutes: 12,
                     content: .scenario(ScenarioLesson(
-                        setup: "Webサーバーのファイル権限を正しく設定します。",
-                        goal: "chmod で段階的に権限を設定",
+                        setup: "研修用の共有フォルダには、全利用者が実行するスクリプト、所有者だけが参照するメモ、チームで編集するレビュー資料があります。ファイルはすべて自分が所有し、内容や所有者は変えず、それぞれ目的に合う権限を設定します。実ファイルは使いません。",
+                        goal: "同じ chmod でも、公開・非公開・グループ共有で必要な権限を自分で計算し、設定後の表示から確認する",
                         steps: [
                             ScenarioStep(
-                                prompt: "スクリプトファイル deploy.sh を実行可能にします。（-rwxr-xr-x = 755）",
-                                hint: "chmod 755 deploy.sh",
-                                answer: "chmod",
-                                options: [
-                                    CommandOption(label: "chmod", command: "chmod", icon: "lock.open"),
-                                    CommandOption(label: "chown", command: "chown", icon: "person.fill"),
-                                    CommandOption(label: "chgrp", command: "chgrp", icon: "person.2.fill"),
-                                ],
-                                simulatedOutput: "user@linux:~$ chmod 755 deploy.sh\nuser@linux:~$ ls -l deploy.sh\n-rwxr-xr-x  1 user group  1234 Jan 15 10:00 deploy.sh"
+                                prompt: "publish.sh は全利用者が読む・実行する研修スクリプトです。所有者だけが変更できるようにし、グループとその他には読み・実行だけを許可してください。現在は 644 です。",
+                                hint: "所有者には読み4＋書き2＋実行1、グループとその他には読み4＋実行1。3桁を自分で組み立て、ファイル名と一緒に指定します。",
+                                answer: publishPermissionPractice.command,
+                                options: [],
+                                simulatedOutput: publishPermissionPractice.simulatedOutput,
+                                typedPractice: publishPermissionPractice
                             ),
                             ScenarioStep(
-                                prompt: "機密ファイル secret.key を所有者のみが読めるようにします。（-r-------- = 400）",
-                                hint: "chmod 400 secret.key",
-                                answer: "chmod",
-                                options: [
-                                    CommandOption(label: "chmod", command: "chmod", icon: "lock"),
-                                    CommandOption(label: "chown", command: "chown", icon: "person.fill"),
-                                    CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                                ],
-                                simulatedOutput: "user@linux:~$ chmod 400 secret.key\nuser@linux:~$ ls -l secret.key\n-r--------  1 user group  2048 Jan 15 10:00 secret.key"
+                                prompt: "access-note.txt は所有者だけが読む参照用メモです。誤編集を避けるため所有者にも書き込み・実行は付けず、グループとその他からはすべての権限を外してください。現在は 640 です。",
+                                hint: "読み取りだけの所有者、権限なしのグループ・その他。必要なビットだけを足した3桁を指定します。",
+                                answer: privatePermissionPractice.command,
+                                options: [],
+                                simulatedOutput: privatePermissionPractice.simulatedOutput,
+                                typedPractice: privatePermissionPractice
                             ),
                             ScenarioStep(
-                                prompt: "共有ファイル notes.txt をグループと所有者が読み書きできるようにします。（-rw-rw---- = 660）",
-                                hint: "chmod 660 notes.txt",
-                                answer: "chmod",
-                                options: [
-                                    CommandOption(label: "chmod", command: "chmod", icon: "lock.open"),
-                                    CommandOption(label: "chown", command: "chown", icon: "person.fill"),
-                                    CommandOption(label: "umask", command: "umask", icon: "lock"),
-                                ],
-                                simulatedOutput: "user@linux:~$ chmod 660 notes.txt\nuser@linux:~$ ls -l notes.txt\n-rw-rw----  1 user group  4096 Jan 15 10:00 notes.txt"
+                                prompt: "review-notes.txt は所有者と同じチームの人が一緒に編集する文章です。所有者とグループには読み書き、その他には一切許可しません。実行は不要です。現在は 644 です。",
+                                hint: "文書には実行権限は不要です。所有者とグループに読み4＋書き2、その他は権限なしを指定します。",
+                                answer: sharedPermissionPractice.command,
+                                options: [],
+                                simulatedOutput: sharedPermissionPractice.simulatedOutput,
+                                typedPractice: sharedPermissionPractice
                             ),
                         ],
-                        finaleMessage: "✅ 権限設定のマスターになりました！"
+                        finaleMessage: "✅ 三つの用途に合わせ、必要な権限だけを設定できました！"
                     ))
                 ),
                 Lesson(

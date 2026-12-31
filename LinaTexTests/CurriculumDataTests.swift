@@ -414,7 +414,7 @@ extension CurriculumDataTests {
             if case .scenario(let scenario) = item.content { return scenario.steps.filter { $0.typedPractice != nil } }
             return []
         }
-        XCTAssertEqual(typedSteps.count, 6)
+        XCTAssertEqual(typedSteps.count, 9)
         let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
         for (step, practice) in zip(scenario.steps, practices) {
             XCTAssertEqual(step.answer, practice.command)
@@ -563,5 +563,47 @@ extension CurriculumDataTests {
         XCTAssertTrue(final.contains("$ ls archive/\nsession.tmp"))
         XCTAssertFalse(final.contains("scratch.log"))
         XCTAssertTrue(practices[2].simulatedOutput(for: "rm -- scratch.log").contains("$ rm -- scratch.log"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testPermissionTransferRequiresDifferentModesForDifferentWork() throws {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let lesson = try XCTUnwrap(lessons.first { $0.title == "chmod 実践シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected permission scenario") }
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let guide = LessonDialogue.turns(for: lesson)
+        XCTAssertEqual(guide.count, 2) // Existing general scenario + one chmod guide.
+        let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
+        let expected = ["chmod 755 publish.sh", "chmod 400 access-note.txt", "chmod 660 review-notes.txt"]
+        let symbolic = ["chmod u=rwx,g=rx,o=rx publish.sh", "chmod u=r,g=,o= access-note.txt", "chmod u=rw,g=rw,o= review-notes.txt"]
+        let before = ["-rw-r--r--", "-rw-r-----", "-rw-r--r--"]
+        let after = ["-rwxr-xr-x", "-r--------", "-rw-rw----"]
+        for (index, step) in scenario.steps.enumerated() {
+            let practice = practices[index]
+            XCTAssertTrue(step.options.isEmpty)
+            XCTAssertEqual(practice.command, expected[index])
+            XCTAssertEqual(step.answer, expected[index])
+            XCTAssertNil(practice.errorMessage(for: expected[index]))
+            XCTAssertNil(practice.errorMessage(for: symbolic[index]))
+            XCTAssertNotNil(practice.errorMessage(for: expected[index] + "; ls"))
+            XCTAssertNotNil(practice.errorMessage(for: expected[(index + 1) % expected.count]))
+            XCTAssertTrue(practice.simulatedOutput.contains(before[index] + " 1 learner qa 128"))
+            XCTAssertTrue(practice.simulatedOutput.contains(after[index] + " 1 learner qa 128"))
+            XCTAssertTrue(practice.simulatedOutput.contains("所有者・内容は変更していません"))
+            XCTAssertFalse(guide.contains { $0.example?.contains(step.answer) == true })
+        }
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "chmod 777 publish.sh")).contains("rwxrwxrwx"))
+        let privateError = try XCTUnwrap(practices[1].errorMessage(for: "chmod 644 access-note.txt"))
+        XCTAssertTrue(privateError.contains("rw-r--r--"))
+        XCTAssertTrue(privateError.contains("所有者が r--"))
+        XCTAssertTrue(privateError.contains("その他が ---"))
+        let sharedError = try XCTUnwrap(practices[2].errorMessage(for: "chmod 770 review-notes.txt"))
+        XCTAssertTrue(sharedError.contains("rwxrwx---"))
+        XCTAssertTrue(sharedError.contains("グループが rw-"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "umask 007")).contains("新規作成"))
     }
 }

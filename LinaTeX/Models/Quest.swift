@@ -665,8 +665,15 @@ struct IdentityPractice: TypedPractice {
 /// Numeric Unix permission bits in an in-memory fixture, not a real chmod.
 struct PermissionPractice: TypedPractice {
     let filename: String
-    private let before = "640"
-    private let target = "750"
+    private let before: String
+    private let target: String
+
+    init(filename: String, before: String = "640", target: String = "750") {
+        self.filename = filename
+        self.before = before
+        self.target = target
+    }
+
     var command: String { "chmod \(target) \(filename)" }
     var inputStructure: String { "コマンド → 権限の数値（所有者・グループ・その他） → ファイル名" }
     var reflectionPrompt: String { "チームだけでスクリプトを実行し、チーム外の人には読ませたくない場合、全員に書き込み権限を与えてよいでしょうか？" }
@@ -677,8 +684,21 @@ struct PermissionPractice: TypedPractice {
             (value & 4 != 0 ? "r" : "-") + (value & 2 != 0 ? "w" : "-") + (value & 1 != 0 ? "x" : "-")
         }.joined()
     }
+    private var targetTriplets: [String] {
+        let text = permissionText(target)
+        return [String(text.prefix(3)), String(text.dropFirst(3).prefix(3)), String(text.dropFirst(6))]
+    }
+    private var requiredSummary: String {
+        let groups = targetTriplets
+        return "所有者が \(groups[0])、グループが \(groups[1])、その他が \(groups[2])"
+    }
+    private var symbolicTarget: String {
+        zip(["u", "g", "o"], targetTriplets).map { name, mask in
+            name + "=" + mask.replacingOccurrences(of: "-", with: "")
+        }.joined(separator: ",")
+    }
     var simulatedOutput: String {
-        // Illustrate change from rw-r----- to rwxr-x---; keep contents unchanged.
+        // Illustrate permission changes only; keep owner, group and content unchanged.
         let oldMode = before
         let updatedMode = target
         return """
@@ -687,7 +707,7 @@ struct PermissionPractice: TypedPractice {
         user@linux$ \(command)
         user@linux$ ls -l \(filename)
         -\(permissionText(updatedMode)) 1 learner qa 128 Dec 30 10:00 \(filename)
-        [模擬確認] 所有者は読み書き実行、グループは読み実行、その他は権限なし。所有者・内容は変更していません。
+        [模擬確認] \(requiredSummary) になりました。所有者・内容は変更していません。
         """
     }
     func errorMessage(for input: String) -> String? {
@@ -695,18 +715,19 @@ struct PermissionPractice: TypedPractice {
         guard let verb = parts.first else { return "ファイルの権限を設定するコマンドを入力してください。" }
         if verb == "chown" || verb == "chgrp" { return "所有者や所属グループそのものは変えません。今回は読み書き実行の権限だけを調整します。" }
         if verb == "ls" { return "ls -l は現在の権限を確認する操作です。権限を変更する操作と区別しましょう。" }
+        if verb == "umask" { return "umask は新規作成するファイルなどの初期権限に関係します。既存ファイルの権限は直接変更しません。" }
         if verb == "sudo" { return "この模擬ファイルは自分が所有しています。管理者権限を使う必要はありません。" }
         guard verb == "chmod" else { return "ファイル内容や所有者ではなく、アクセス権限を変更する操作を選びましょう。" }
         guard parts.count == 3 else { return "権限の数値と対象ファイルの2つを順に指定しましょう。今回は再帰変更や追加オプションは不要です。" }
         if parts[1] == filename { return "権限とファイル名の順番が逆です。先に権限、次にファイル名を指定します。" }
         guard parts[2] == filename else { return "変更対象は \(filename) です。別のファイルを変更しないよう名前を確認しましょう。" }
         let mode = parts[1]
-        if [target, "0" + target, "u=rwx,g=rx,o="].contains(mode) { return nil }
+        if [target, "0" + target, symbolicTarget].contains(mode) { return nil }
         if mode == "u+x" || mode == "+x" || mode == "a+x" { return "実行権限を追加するだけでは、現在の読み書き権限次第で必要な設定になりません。所有者・グループ・その他の権限を明示します。" }
         let digits = mode.count == 4 && mode.hasPrefix("0") ? String(mode.dropFirst()) : mode
         if digits.count == 3 && digits.allSatisfy({ "01234567".contains($0) }) {
             let actual = permissionText(digits)
-            return "その数値では \(actual) になります。必要なのは所有者が rwx、グループが r-x、その他が --- です。読み4・書き2・実行1を足し、3桁を再計算しましょう。"
+            return "その数値では \(actual) になります。必要なのは \(requiredSummary) です。読み4・書き2・実行1を足し、3桁を再計算しましょう。"
         }
         return "今回は所有者・グループ・その他の権限を3桁の8進数で指定します。各桁は0〜7です。"
     }
