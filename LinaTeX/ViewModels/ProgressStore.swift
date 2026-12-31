@@ -2,7 +2,15 @@ import Foundation
 
 // Persists all user progress to UserDefaults so nothing is lost on app close.
 final class ProgressStore {
-    static let shared = ProgressStore()
+    static let shared: ProgressStore = {
+        #if DEBUG
+        if let suite = ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SUITE"],
+           suite.hasPrefix("LinaTeX-UITest-"), let defaults = UserDefaults(suiteName: suite) {
+            return ProgressStore(defaults: defaults)
+        }
+        #endif
+        return ProgressStore()
+    }()
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {

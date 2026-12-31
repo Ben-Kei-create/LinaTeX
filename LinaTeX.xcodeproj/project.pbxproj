@@ -8,10 +8,12 @@
 
 /* Begin PBXContainerItemProxy section */
 		50B8DCEEBC71AAB2FEBB2858 = {isa = PBXContainerItemProxy; containerPortal = A51EA4E22F97BA5500A3D7E2; proxyType = 1; remoteGlobalIDString = A51EA4E92F97BA5500A3D7E2; remoteInfo = LinaTeX; };
+		DD00A1000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = A51EA4E22F97BA5500A3D7E2; proxyType = 1; remoteGlobalIDString = A51EA4E92F97BA5500A3D7E2; remoteInfo = LinaTeX; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
 		FADDC1A8F170E9AD27E9F344 = {isa = PBXTargetDependency; target = A51EA4E92F97BA5500A3D7E2; targetProxy = 50B8DCEEBC71AAB2FEBB2858; };
+		DD00A1000000000000000002 = {isa = PBXTargetDependency; target = A51EA4E92F97BA5500A3D7E2; targetProxy = DD00A1000000000000000001; };
 /* End PBXTargetDependency section */
 
 /* Begin PBXBuildFile section */
@@ -50,6 +52,7 @@
 		11AE6F328C87F125E2BCBAD8 /* AppViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73738885CD7A2E15DEA6F054 /* AppViewModelTests.swift */; };
 		B8F3A04320D880AB67D0AF09 /* CurriculumDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0B824F8FDA8A546555CA1B /* CurriculumDataTests.swift */; };
 		6D82784205A127BEF513B97A /* StableProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EEDF2761F8707BDF1115102 /* StableProgressTests.swift */; };
+		DD00A1000000000000000003 = {isa = PBXBuildFile; fileRef = DD00A1000000000000000004; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -91,6 +94,8 @@
 		73738885CD7A2E15DEA6F054 /* AppViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModelTests.swift; sourceTree = "<group>"; };
 		BE0B824F8FDA8A546555CA1B /* CurriculumDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurriculumDataTests.swift; sourceTree = "<group>"; };
 		0EEDF2761F8707BDF1115102 /* StableProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StableProgressTests.swift; sourceTree = "<group>"; };
+		DD00A1000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogueJourneyUITests.swift; sourceTree = "<group>"; };
+		DD00A1000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LinaTexUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,6 +108,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		02B37CB00F6E2E8568AD0F7A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DD00A1000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -146,6 +152,7 @@
 			isa = PBXGroup;
 			children = (
 				B81D246A1B5782372ED8BFC4 /* LinaTexTests */,
+				DD00A1000000000000000007 /* LinaTexUITests */,
 				A51EA4EB2F97BA5500A3D7E2 /* Products */,
 				A5056D052F97BB8F0019CF44 /* ViewModels */,
 				A5056D082F97BB8F0019CF44 /* Views */,
@@ -165,6 +172,7 @@
 			children = (
 				A51EA4EA2F97BA5500A3D7E2 /* LinaTeX.app */,
 				37BD4413E91CE66132F809E8 /* LinaTexTests.xctest */,
+				DD00A1000000000000000005 /* LinaTexUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -199,6 +207,7 @@
 			path = LinaTexTests;
 			sourceTree = SOURCE_ROOT;
 		};
+		DD00A1000000000000000007 = {isa = PBXGroup; children = (DD00A1000000000000000004, ); path = LinaTexUITests; sourceTree = SOURCE_ROOT; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -233,6 +242,17 @@
 			productReference = 37BD4413E91CE66132F809E8;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		DD00A1000000000000000008 /* LinaTexUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD00A100000000000000000D;
+			buildPhases = (DD00A100000000000000000A, DD00A1000000000000000006, DD00A1000000000000000009, );
+			buildRules = ();
+			dependencies = (DD00A1000000000000000002, );
+			name = LinaTexUITests;
+			productName = LinaTexUITests;
+			productReference = DD00A1000000000000000005;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -244,6 +264,7 @@
 				LastUpgradeCheck = 2650;
 				TargetAttributes = {
 					C80BCD1A83B8A1A69CD50165 = { CreatedOnToolsVersion = 26.4.1; TestTargetID = A51EA4E92F97BA5500A3D7E2; };
+					DD00A1000000000000000008 = { CreatedOnToolsVersion = 26.4.1; TestTargetID = A51EA4E92F97BA5500A3D7E2; };
 					A51EA4E92F97BA5500A3D7E2 = {
 						CreatedOnToolsVersion = 26.4.1;
 					};
@@ -268,6 +289,7 @@
 			targets = (
 				A51EA4E92F97BA5500A3D7E2 /* LinaTeX */,
 				C80BCD1A83B8A1A69CD50165 /* LinaTexTests */,
+				DD00A1000000000000000008 /* LinaTexUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -282,6 +304,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		23A941CA7B7B9F13D6475FEF = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DD00A1000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -332,6 +355,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD00A100000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (DD00A1000000000000000003, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -568,6 +592,34 @@
 			};
 			name = Release;
 		};
+		DD00A100000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fumiakiMogi777.LinaTexUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_STYLE = Automatic;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LinaTeX;
+			};
+			name = Debug;
+		};
+		DD00A100000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fumiakiMogi777.LinaTexUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_STYLE = Automatic;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LinaTeX;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -590,6 +642,7 @@
 			defaultConfigurationName = Release;
 		};
 		620AFA620F366586C2E35B48 = {isa = XCConfigurationList; buildConfigurations = (120D1DE7C32150892F9DF1DC, 4317062BFAA00B49A1238873, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		DD00A100000000000000000D = {isa = XCConfigurationList; buildConfigurations = (DD00A100000000000000000B, DD00A100000000000000000C, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */

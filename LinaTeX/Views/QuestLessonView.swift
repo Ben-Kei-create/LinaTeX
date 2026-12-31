@@ -65,6 +65,7 @@ struct QuestLessonView: View {
                         .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(ModernTheme.border))
                         .accessibilityLabel("実践コマンド入力")
+                        .accessibilityIdentifier("practice-command")
                     DisclosureGroup("ヒントを見る") {
                         Text(quest.hint)
                             .font(.subheadline)
@@ -106,6 +107,7 @@ struct QuestLessonView: View {
                             commandFocused = true
                         }
                     }
+                    .accessibilityIdentifier("practice-retry")
                 }
 
                 if vm.currentLessonState == .waiting {
@@ -121,6 +123,7 @@ struct QuestLessonView: View {
                         commandFocused = false
                         vm.executeQuest(quest)
                     }
+                    .accessibilityIdentifier("practice-run")
                 }
 
                 if vm.currentLessonState == .correct {
@@ -131,6 +134,7 @@ struct QuestLessonView: View {
                     ) {
                         vm.finishLesson(lesson, in: course)
                     }
+                    .accessibilityIdentifier("practice-finish")
                     .transition(.scale.combined(with: .opacity))
                 }
             }

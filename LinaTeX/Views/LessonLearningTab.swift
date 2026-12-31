@@ -421,6 +421,7 @@ struct LessonLearningTabView: View {
         }
         .buttonStyle(.plain)
         .disabled(progress.revealed)
+        .accessibilityIdentifier("guide-choice-\(index)")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue(isCorrect ? "正しい選択肢" : isIncorrect ? "選んだ選択肢、今回は不正解" : "")
     }
@@ -439,5 +440,6 @@ struct LessonLearningTabView: View {
             .overlay(RoundedRectangle(cornerRadius: 13).stroke(course.level.modernColor, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("guide-action-\(title)")
     }
 }

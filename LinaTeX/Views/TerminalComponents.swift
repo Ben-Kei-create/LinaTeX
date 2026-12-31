@@ -56,8 +56,10 @@ struct TerminalPanel: View {
                                         .fixedSize(horizontal: true, vertical: false)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
+                                .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("実行結果")
                                 .accessibilityValue(output)
+                                .accessibilityIdentifier("practice-result")
                             }
                             .id("terminalOutput")
                         } else {

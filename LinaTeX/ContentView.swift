@@ -1,7 +1,23 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var vm = AppViewModel()
+    @StateObject private var vm: AppViewModel
+
+    init() {
+        let model = AppViewModel()
+        #if DEBUG
+        // UI tests start on a real curriculum screen with their own defaults suite.
+        if ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SUITE"]?.hasPrefix("LinaTeX-UITest-") == true {
+            for course in model.courses {
+                if let lesson = course.chapters.flatMap(\.lessons).first(where: { $0.title == "cp - ファイル複製クエスト" }) {
+                    model.navigationPath = [.courseDetail(course), .lesson(lesson, course)]
+                    break
+                }
+            }
+        }
+        #endif
+        _vm = StateObject(wrappedValue: model)
+    }
 
     var body: some View {
         NavigationStack(path: $vm.navigationPath) {
@@ -177,6 +193,7 @@ struct LessonView: View {
                         .frame(maxWidth: 680)
                         .frame(maxWidth: .infinity)
                     }
+                    .accessibilityIdentifier("lesson-scroll")
                     .onChange(of: dialogueProgress.index) { _ in scroll.scrollTo("lessonTop", anchor: .top) }
                     .onChange(of: selectedTab) { _ in scroll.scrollTo("lessonTop", anchor: .top) }
                 }
