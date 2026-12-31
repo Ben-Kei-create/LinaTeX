@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import Combine
 
 struct ContentView: View {
     @StateObject private var vm: AppViewModel
@@ -50,6 +52,14 @@ struct LessonView: View {
     @ObservedObject var vm: AppViewModel
     @State private var selectedTab: LessonTab = .learning
     @State private var dialogueProgress = LessonDialogueProgress()
+    @State private var keyboardVisible = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var pinsGuideAction: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var isTypedQuest: Bool {
+        if case .quest(let quest) = lesson.content { return quest.typedPractice != nil }
+        return false
+    }
 
     private var canPractice: Bool {
         dialogueProgress.finished || vm.isLessonCompleted(lesson) || vm.isReviewMode
@@ -138,11 +148,11 @@ struct LessonView: View {
 
                             if isConceptOnly {
                                 // Concept lessons: single scroll page, no Learning/Problem split
-                                LessonLearningTabView(lesson: lesson, course: course, progress: $dialogueProgress) {
+                                LessonLearningTabView(lesson: lesson, course: course, progress: $dialogueProgress, pinsPrimaryAction: pinsGuideAction) {
                                     selectedTab = .problem
                                 }
 
-                                if dialogueProgress.finished && !vm.isLessonCompleted(lesson) {
+                                if !pinsGuideAction && dialogueProgress.finished && !vm.isLessonCompleted(lesson) {
                                     PrimaryActionButton(
                                         title: "学習を完了して戻る",
                                         icon: "book.closed.fill",
@@ -167,7 +177,7 @@ struct LessonView: View {
 
                                 Group {
                                     if selectedTab == .learning {
-                                        LessonLearningTabView(lesson: lesson, course: course, progress: $dialogueProgress) {
+                                        LessonLearningTabView(lesson: lesson, course: course, progress: $dialogueProgress, pinsPrimaryAction: pinsGuideAction) {
                                             selectedTab = .problem
                                         }
                                             .onAppear { vm.resetLesson() }
@@ -192,13 +202,67 @@ struct LessonView: View {
                         .padding(.vertical, 12)
                         .frame(maxWidth: 680)
                         .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                     }
+                    .scrollDismissesKeyboard(.interactively)
                     .accessibilityIdentifier("lesson-scroll")
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if pinsGuideAction && (isConceptOnly || selectedTab == .learning) {
+                            if isConceptOnly && dialogueProgress.finished {
+                                if !vm.isLessonCompleted(lesson) {
+                                    PrimaryActionButton(title: "学習を完了して戻る", icon: "book.closed.fill", style: .success, color: ModernTheme.success) {
+                                        vm.finishLesson(lesson, in: course)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 5)
+                                    .background(ModernTheme.bgCard)
+                                }
+                            } else {
+                                LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $dialogueProgress) {
+                                    selectedTab = .problem
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 5)
+                                .background(ModernTheme.bgCard)
+                            }
+                        } else if pinsGuideAction && isTypedQuest && selectedTab == .problem && !keyboardVisible {
+                            Button {
+                                let target = vm.currentLessonState == .waiting ? "practice-input-anchor" : "practice-action-anchor"
+                                withAnimation { scroll.scrollTo(target, anchor: .center) }
+                            } label: {
+                                Label(vm.currentLessonState == .waiting ? "入力欄へ" : "次の操作へ", systemImage: "arrow.down.to.line")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(course.level.modernColor)
+                            .accessibilityIdentifier("practice-jump")
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 4)
+                            .background(ModernTheme.bgCard)
+                        }
+                    }
                     .onChange(of: dialogueProgress.index) { _ in scroll.scrollTo("lessonTop", anchor: .top) }
+                    .onChange(of: dialogueProgress.revealed) { _, revealed in
+                        guard pinsGuideAction && revealed else { return }
+                        let turns = LessonDialogue.turns(for: lesson)
+                        guard turns.indices.contains(dialogueProgress.index) else { return }
+                        let target = turns[dialogueProgress.index].choices.isEmpty ? "guide-explanation-anchor" : "guide-feedback-anchor"
+                        scroll.scrollTo(target, anchor: .top)
+                    }
+                    .onChange(of: vm.currentLessonState) { previous, state in
+                        guard pinsGuideAction && isTypedQuest && selectedTab == .problem else { return }
+                        if state == .wrong || state == .correct {
+                            scroll.scrollTo("practice-result-anchor", anchor: .top)
+                        } else if previous == .wrong && state == .waiting {
+                            scroll.scrollTo("practice-input-anchor", anchor: .center)
+                        }
+                    }
                     .onChange(of: selectedTab) { _ in scroll.scrollTo("lessonTop", anchor: .top) }
                 }
 
                 // ── Footer ──────────────────────────────────────────────────
+                if !(pinsGuideAction && keyboardVisible) {
                 VStack(spacing: 0) {
                     if !isConceptOnly {
                         HStack(spacing: 8) {
@@ -237,9 +301,12 @@ struct LessonView: View {
 
                     AdBannerView()
                 }
+                }
             }
         }
         .navigationBarBackButtonHidden(true)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .onAppear {
             vm.resetLesson()
             let turns = LessonDialogue.turns(for: lesson)

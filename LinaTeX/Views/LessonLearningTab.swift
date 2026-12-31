@@ -263,6 +263,7 @@ struct LessonLearningTabView: View {
     let lesson: Lesson
     let course: Course
     @Binding var progress: LessonDialogueProgress
+    var pinsPrimaryAction = false
     let onContinue: () -> Void
 
     private var turns: [LessonDialogueTurn] { LessonDialogue.turns(for: lesson) }
@@ -296,8 +297,8 @@ struct LessonLearningTabView: View {
                 mentorBubble(title: "整理できましたか？", text: isConcept
                     ? "説明を読み終えました。復習したいときはもう一度考えることもできます。"
                     : "次は実践です。ここまでの理由を思い出しながら、自分で操作を選んで結果を確認しましょう。")
-                if !isConcept {
-                    action("実践へ進む", icon: "terminal", action: onContinue)
+                if !pinsPrimaryAction && !isConcept {
+                    LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
                 }
                 Button("ガイドをもう一度読む") { progress = LessonDialogueProgress() }
                     .font(.subheadline.weight(.medium))
@@ -313,15 +314,15 @@ struct LessonLearningTabView: View {
                     }
                 }
                 if !progress.revealed {
-                    action(turn.choices.isEmpty ? "考えたので解説を見る" : "理由を確認する",
-                           icon: "lightbulb") { progress.reveal(turn: turn) }
-                        .disabled(!turn.choices.isEmpty && progress.selectedChoice == nil)
-                        .opacity(!turn.choices.isEmpty && progress.selectedChoice == nil ? 0.45 : 1)
+                    if !pinsPrimaryAction {
+                        LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
+                    }
                 } else {
                     if let correct = turn.correctChoice, let choice = progress.selectedChoice,
                        let feedback = turn.feedback(for: choice) {
                         mentorBubble(title: choice == correct ? "その考え方で合っています" : "選んだ操作を比べてみましょう",
                                      text: feedback)
+                            .id("guide-feedback-anchor")
                         DisclosureGroup("ほかの選択肢も比較する") {
                             VStack(alignment: .leading, spacing: 12) {
                                 ForEach(turn.choices.indices.filter { $0 != choice }, id: \.self) { other in
@@ -347,6 +348,7 @@ struct LessonLearningTabView: View {
                         .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                     }
                     mentorBubble(title: "なぜ必要なのか", text: turn.explanation)
+                        .id("guide-explanation-anchor")
                     if let example = turn.example {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("実端末での入力・出力例", systemImage: "terminal")
@@ -361,8 +363,9 @@ struct LessonLearningTabView: View {
                     if let caution = turn.caution {
                         mentorBubble(title: "覚えておきたいこと", text: caution)
                     }
-                    action(progress.index + 1 == turns.count ? "ガイドを終える" : "次の会話へ",
-                           icon: "arrow.right") { progress.advance(count: turns.count) }
+                    if !pinsPrimaryAction {
+                        LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
+                    }
                 }
             }
         }
@@ -424,6 +427,40 @@ struct LessonLearningTabView: View {
         .accessibilityIdentifier("guide-choice-\(index)")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue(isCorrect ? "正しい選択肢" : isIncorrect ? "選んだ選択肢、今回は不正解" : "")
+    }
+
+}
+
+/// The same guide state machine drives both the inline action and the pinned
+/// accessibility action. No alternate or shortened learning route is needed.
+struct LessonGuidePrimaryAction: View {
+    let lesson: Lesson
+    let course: Course
+    @Binding var progress: LessonDialogueProgress
+    let onContinue: () -> Void
+
+    private var turns: [LessonDialogueTurn] { LessonDialogue.turns(for: lesson) }
+
+    var body: some View {
+        if progress.finished {
+            if case .concept = lesson.content {
+                EmptyView()
+            } else {
+                action("実践へ進む", icon: "terminal", action: onContinue)
+            }
+        } else {
+            let turn = turns[min(progress.index, turns.count - 1)]
+            if progress.revealed {
+                action(progress.index + 1 == turns.count ? "ガイドを終える" : "次の会話へ",
+                       icon: "arrow.right") { progress.advance(count: turns.count) }
+            } else {
+                let needsChoice = !turn.choices.isEmpty && progress.selectedChoice == nil
+                action(turn.choices.isEmpty ? "考えたので解説を見る" : "理由を確認する",
+                       icon: "lightbulb") { progress.reveal(turn: turn) }
+                    .disabled(needsChoice)
+                    .opacity(needsChoice ? 0.45 : 1)
+            }
+        }
     }
 
     private func action(_ title: String, icon: String, action: @escaping () -> Void) -> some View {

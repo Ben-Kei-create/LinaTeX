@@ -11,6 +11,7 @@ struct TerminalPanel: View {
     var isTypedInput = false
     @ScaledMetric(relativeTo: .body) private var codeSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var panelHeight: CGFloat = 156
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let shellBackground = Color(hex: 0x10191D)
     private let toolbarBackground = Color(hex: 0x1B282D)
@@ -47,14 +48,28 @@ struct TerminalPanel: View {
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(mutedText)
                                     .accessibilityHidden(true)
-                                ScrollView(.horizontal) {
-                                    Text(verbatim: output)
-                                        .font(.system(size: codeSize, design: .monospaced))
-                                        .foregroundStyle(shellText)
-                                        .lineSpacing(4)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                Group {
+                                    if dynamicTypeSize.isAccessibilitySize {
+                                        // Preserve the full scaled font and wrap the result,
+                                        // so a long Japanese correction need not pan sideways.
+                                        Text(verbatim: output)
+                                            .font(.system(size: codeSize, design: .monospaced))
+                                            .foregroundStyle(shellText)
+                                            .lineSpacing(4)
+                                            .textSelection(.enabled)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    } else {
+                                        ScrollView(.horizontal) {
+                                            Text(verbatim: output)
+                                                .font(.system(size: codeSize, design: .monospaced))
+                                                .foregroundStyle(shellText)
+                                                .lineSpacing(4)
+                                                .textSelection(.enabled)
+                                                .fixedSize(horizontal: true, vertical: false)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                    }
                                 }
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("実行結果")
@@ -71,12 +86,12 @@ struct TerminalPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                 }
-                .frame(height: max(minHeight, panelHeight))
+                .frame(height: max(minHeight, dynamicTypeSize.isAccessibilitySize ? min(panelHeight, 260) : panelHeight))
                 .onChange(of: output) { _, newOutput in
                     guard !newOutput.isEmpty else { return }
                     // Output can arrive character-by-character. Avoid repeatedly
                     // animating the scroll during the simulator's typing effect.
-                    proxy.scrollTo("terminalOutput", anchor: .bottom)
+                    proxy.scrollTo("terminalOutput", anchor: dynamicTypeSize.isAccessibilitySize ? .top : .bottom)
                 }
             }
         }

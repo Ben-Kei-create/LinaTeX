@@ -20,16 +20,32 @@ final class DialogueJourneyUITests: XCTestCase {
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let scroll = app.scrollViews["lesson-scroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 12), "Lesson scroll view not found", file: file, line: line)
-        // Use the content gutter to avoid the nested terminal's own scroll views.
-        let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.72))
-        let high = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.28))
-        for _ in 0..<16 {
+        // Drag within actual content, not the empty outer gutter. Choose the
+        // direction from the element frame and log movement; change lanes if a
+        // nested control consumes a drag instead of blindly reversing at the end.
+        var lane = 0
+        let lanes: [CGFloat] = [0.85, 0.15, 0.50]
+        for attempt in 0..<24 {
             if element.exists && element.isHittable { return }
-            low.press(forDuration: 0.05, thenDragTo: high)
+            let before = element.exists ? element.frame.midY : nil
+            let center = scroll.frame.midY
+            let moveDown = before.map { $0 >= center } ?? true
+            let x = lanes[lane]
+            let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.80))
+            let high = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.20))
+            if moveDown {
+                low.press(forDuration: 0.05, thenDragTo: high)
+            } else {
+                high.press(forDuration: 0.05, thenDragTo: low)
+            }
+            let after = element.exists ? element.frame.midY : nil
+            print("Scroll reachability attempt \(attempt + 1): lane=\(x), before=\(String(describing: before)), after=\(String(describing: after)), viewport=\(scroll.frame)")
+            if let before, let after, abs(after - before) < 8 {
+                lane = (lane + 1) % lanes.count
+            }
         }
-        for _ in 0..<20 {
-            if element.exists && element.isHittable { return }
-            high.press(forDuration: 0.05, thenDragTo: low)
+        if !(element.exists && element.isHittable) {
+            capture("unreachable-control", app: app)
         }
         XCTAssertTrue(element.exists && element.isHittable, "Element is not reachable: \(element.debugDescription)", file: file, line: line)
     }
@@ -116,12 +132,22 @@ final class DialogueJourneyUITests: XCTestCase {
     func testLargeTextGuideAndKeyboardEntryRemainReachable() {
         let app = launch(largeText: true)
         finishGuide(in: app, screenshotPrefix: "large-text")
+        // Exercise the actual accessibility shortcut; the field must be on screen
+        // without relying on a multi-screen swipe sequence after the jump.
+        let jump = app.buttons["practice-jump"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 12))
+        XCTAssertTrue(jump.isHittable)
+        jump.tap()
         let field = app.textFields["practice-command"]
-        tap(field, in: app)
+        let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 8), .completed, "Input shortcut must reveal the actual field")
+        field.tap()
         field.typeText("cp")
         capture("large-text-keyboard-entry", app: app)
         field.typeText("\n")
         expectResult("引数が不足", in: app)
+        XCTAssertTrue(jump.waitForExistence(timeout: 12))
+        jump.tap()
         tap(app.buttons["practice-retry"], in: app)
         XCTAssertEqual(field.value as? String, "cp")
         capture("large-text-retry", app: app)

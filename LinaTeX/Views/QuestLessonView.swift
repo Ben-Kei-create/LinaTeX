@@ -8,6 +8,14 @@ struct QuestLessonView: View {
     @ObservedObject var vm: AppViewModel
     let lesson: Lesson
     @FocusState private var commandFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var placesInputFirst: Bool { dynamicTypeSize.isAccessibilitySize && quest.typedPractice != nil }
+    private var terminal: some View {
+        TerminalPanel(input: vm.userInput, output: vm.terminalOutput, state: vm.currentLessonState,
+                      isTypedInput: quest.typedPractice != nil)
+            .id("practice-result-anchor")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -33,12 +41,7 @@ struct QuestLessonView: View {
                     .lineSpacing(5)
             }
 
-            TerminalPanel(
-                input: vm.userInput,
-                output: vm.terminalOutput,
-                state: vm.currentLessonState,
-                isTypedInput: quest.typedPractice != nil
-            )
+            if !placesInputFirst { terminal }
 
             if let practice = quest.typedPractice {
                 VStack(alignment: .leading, spacing: 10) {
@@ -66,6 +69,7 @@ struct QuestLessonView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(ModernTheme.border))
                         .accessibilityLabel("実践コマンド入力")
                         .accessibilityIdentifier("practice-command")
+                        .id("practice-input-anchor")
                     DisclosureGroup("ヒントを見る") {
                         Text(quest.hint)
                             .font(.subheadline)
@@ -90,6 +94,8 @@ struct QuestLessonView: View {
                     vm.selectCommand(option)
                 }
             }
+
+            if placesInputFirst { terminal }
 
             HStack(spacing: 10) {
                 if vm.currentLessonState == .wrong {
@@ -138,6 +144,7 @@ struct QuestLessonView: View {
                     .transition(.scale.combined(with: .opacity))
                 }
             }
+            .id("practice-action-anchor")
         }
         .padding(.horizontal, 20)
         .onDisappear {

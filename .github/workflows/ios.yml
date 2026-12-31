@@ -53,6 +53,28 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/linatex-results"
           xcodebuild -project LinaTeX.xcodeproj -scheme LinaTeX -configuration Debug -destination "platform=iOS Simulator,id=$COMPACT_SIMULATOR_ID" -resultBundlePath "$RUNNER_TEMP/linatex-results/compact.xcresult" CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:LinaTexUITests test
+      - name: Export individual UI screenshots from result bundles
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/linatex-screenshots"
+          for bundle in "$RUNNER_TEMP"/linatex-results/*.xcresult; do
+            [ -d "$bundle" ] || continue
+            name="$(basename "$bundle" .xcresult)"
+            export_dir="$RUNNER_TEMP/linatex-attachment-export/$name"
+            mkdir -p "$export_dir" "$RUNNER_TEMP/linatex-screenshots/$name"
+            if xcrun xcresulttool export attachments --path "$bundle" --output-path "$export_dir"; then
+              find "$export_dir" -type f \( -iname '*.png' -o -iname '*.jpeg' -o -iname '*.jpg' -o -name 'manifest.json' \) -exec cp {} "$RUNNER_TEMP/linatex-screenshots/$name/" \;
+            else
+              echo "::warning::Could not export attachments from $name; the complete xcresult is still uploaded."
+            fi
+          done
+      - name: Upload compact screenshot artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinaTeX-ui-screenshots
+          path: ${{ runner.temp }}/linatex-screenshots
+          if-no-files-found: warn
       - name: Upload test results and UI screenshots
         if: always()
         uses: actions/upload-artifact@v4
