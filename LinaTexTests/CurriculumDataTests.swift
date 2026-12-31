@@ -414,7 +414,7 @@ extension CurriculumDataTests {
             if case .scenario(let scenario) = item.content { return scenario.steps.filter { $0.typedPractice != nil } }
             return []
         }
-        XCTAssertEqual(typedSteps.count, 9)
+        XCTAssertEqual(typedSteps.count, 12)
         let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
         for (step, practice) in zip(scenario.steps, practices) {
             XCTAssertEqual(step.answer, practice.command)
@@ -605,5 +605,53 @@ extension CurriculumDataTests {
         XCTAssertTrue(sharedError.contains("rwxrwx---"))
         XCTAssertTrue(sharedError.contains("グループが rw-"))
         XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "umask 007")).contains("新規作成"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testScriptLifecycleDistinguishesEmptyFileSavedContentsPermissionAndDirectRun() throws {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let lesson = try XCTUnwrap(lessons.first { $0.title == "スクリプト作成の実践" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected script scenario") }
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let guide = LessonDialogue.turns(for: lesson)
+        XCTAssertEqual(guide.count, 4) // Existing scenario + touch, chmod, ./script.
+        let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
+        let expected = ["touch report.sh", "chmod u+x report.sh", "./report.sh"]
+        for (index, step) in scenario.steps.enumerated() {
+            let practice = practices[index]
+            XCTAssertTrue(step.options.isEmpty)
+            XCTAssertEqual(practice.command, expected[index])
+            XCTAssertEqual(step.answer, expected[index])
+            XCTAssertNil(practice.errorMessage(for: expected[index]))
+            XCTAssertNotNil(practice.errorMessage(for: expected[index] + "; ls"))
+            XCTAssertFalse(guide.contains { $0.example?.contains(step.answer) == true })
+        }
+
+        XCTAssertNotNil(practices[0].errorMessage(for: "touch"))
+        XCTAssertNotNil(practices[0].errorMessage(for: "touch other.sh"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("0 report.sh"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("まだ処理内容はありません"))
+        XCTAssertFalse(practices[0].simulatedOutput.contains("Review ready"))
+
+        XCTAssertNil(practices[1].errorMessage(for: "chmod 700 report.sh"))
+        XCTAssertNil(practices[1].errorMessage(for: "chmod u=rwx,g=,o= report.sh"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "chmod +x report.sh")).contains("所有者 u"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "chmod 777 report.sh")).contains("rwxrwxrwx"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("教材の2行を保存済み"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("#!/bin/bash\necho 'Review ready'"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("-rw-------"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("-rwx------"))
+        XCTAssertTrue(practices[1].simulatedOutput(for: "chmod 700 report.sh").contains("$ chmod 700 report.sh"))
+
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "bash report.sh")).contains("方法もあります"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "report.sh")).contains("PATH"))
+        XCTAssertNotNil(practices[2].errorMessage(for: "./other.sh"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("$ ./report.sh\nReview ready"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("$ echo $?\n0"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("実際のシェルは起動していません"))
     }
 }

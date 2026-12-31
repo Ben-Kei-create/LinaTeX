@@ -140,7 +140,15 @@ final class DialogueJourneyUITests: XCTestCase {
         jump.tap()
         let field = app.textFields["practice-command"]
         let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 8), .completed, "Input shortcut must reveal the actual field")
+        // The compact simulator's first-run system notification can stall
+        // accessibility queries; keep the same strict hittability predicate
+        // while allowing it sufficient time to finish.
+        let reachability = XCTWaiter.wait(for: [reachable], timeout: 20)
+        if reachability != .completed {
+            capture("large-text-unreachable-input-after-jump", app: app)
+            print("Input shortcut diagnostics: \(field.debugDescription)")
+        }
+        XCTAssertEqual(reachability, .completed, "Input shortcut must reveal the actual field")
         field.tap()
         field.typeText("cp")
         capture("large-text-keyboard-entry", app: app)

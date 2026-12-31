@@ -26,6 +26,9 @@ private let transferCleanupPractice = FileOrganizationPractice(stage: .cleanup)
 private let publishPermissionPractice = PermissionPractice(filename: "publish.sh", before: "644", target: "755")
 private let privatePermissionPractice = PermissionPractice(filename: "access-note.txt", before: "640", target: "400")
 private let sharedPermissionPractice = PermissionPractice(filename: "review-notes.txt", before: "644", target: "660")
+private let scriptPrepareTransfer = ScriptLifecyclePractice(stage: .prepare)
+private let scriptPermissionTransfer = ScriptLifecyclePractice(stage: .permission)
+private let scriptRunTransfer = ScriptLifecyclePractice(stage: .directRun)
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -1014,44 +1017,35 @@ let advancedCourse = Course(
                     emoji: "📝",
                     estimatedMinutes: 15,
                     content: .scenario(ScenarioLesson(
-                        setup: "簡単な bash スクリプトを作成・実行して自動化を体験します。",
-                        goal: "スクリプトを作成・実行・デバッグ",
+                        setup: "自分用の短い確認スクリプト report.sh を用意し、実行可能にして結果を確認します。空ファイルの作成・処理内容の保存・実行権限・直接実行はそれぞれ別の操作です。処理内容は教材が用意する2行だけで、実ファイルや実際のシェルは使いません。",
+                        goal: "空ファイルを用意し、確認済みの内容を保存した想定で、自分のみの実行権限と直接実行の結果を確認する",
                         steps: [
                             ScenarioStep(
-                                prompt: "backup.sh という新しいシェルスクリプトファイルを作成します。",
-                                hint: "touch backup.sh",
-                                answer: "touch",
-                                options: [
-                                    CommandOption(label: "touch", command: "touch", icon: "doc.badge.plus"),
-                                    CommandOption(label: "nano", command: "nano", icon: "square.and.pencil"),
-                                    CommandOption(label: "cat", command: "cat", icon: "doc.text"),
-                                ],
-                                simulatedOutput: "user@linux:~$ touch backup.sh"
+                                prompt: "まず存在しない report.sh を空ファイルとして用意します。まだ内容はありません。実行しても処理できない理由を考えてください。",
+                                hint: "空のファイルを作るコマンドに、新しいファイル名を指定します。",
+                                answer: scriptPrepareTransfer.command,
+                                options: [],
+                                simulatedOutput: scriptPrepareTransfer.simulatedOutput,
+                                typedPractice: scriptPrepareTransfer
                             ),
                             ScenarioStep(
-                                prompt: "backup.sh を実行可能にします。",
-                                hint: "chmod +x backup.sh",
-                                answer: "chmod",
-                                options: [
-                                    CommandOption(label: "chmod", command: "chmod", icon: "lock.open"),
-                                    CommandOption(label: "chown", command: "chown", icon: "person.fill"),
-                                    CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                                ],
-                                simulatedOutput: "user@linux:~$ chmod +x backup.sh"
+                                prompt: "ここからは教材が提供する2行を保存済みの想定です。先頭は #!/bin/bash、次の行は echo 'Review ready'。現在の権限は 600（自分だけ読み書き）です。自分の実行権限だけを追加してください。",
+                                hint: "実行権限 x を、所有者 u だけに追加します。他の利用者の権限を変える必要はありません。",
+                                answer: scriptPermissionTransfer.command,
+                                options: [],
+                                simulatedOutput: scriptPermissionTransfer.simulatedOutput,
+                                typedPractice: scriptPermissionTransfer
                             ),
                             ScenarioStep(
-                                prompt: "スクリプトを実行します。",
-                                hint: "./backup.sh",
-                                answer: "./backup.sh",
-                                options: [
-                                    CommandOption(label: "./backup.sh", command: "./backup.sh", icon: "play.fill"),
-                                    CommandOption(label: "bash backup.sh", command: "bash", icon: "terminal.fill"),
-                                    CommandOption(label: "cat backup.sh", command: "cat", icon: "doc.text"),
-                                ],
-                                simulatedOutput: "Backing up files...\nBackup completed!"
+                                prompt: "内容と権限を確認できました。今いるフォルダの report.sh 自体を直接実行してください。どんな文字が表示されるか予想して、結果と比較しましょう。",
+                                hint: "現在のフォルダを表す ./ をファイル名の前に付けます。bash へファイルを渡す方法とは区別します。",
+                                answer: scriptRunTransfer.command,
+                                options: [],
+                                simulatedOutput: scriptRunTransfer.simulatedOutput,
+                                typedPractice: scriptRunTransfer
                             ),
                         ],
-                        finaleMessage: "✅ スクリプト実行のマスター！"
+                        finaleMessage: "✅ 作成・内容確認・権限・実行結果を区別できました！"
                     ))
                 ),
                 Lesson(

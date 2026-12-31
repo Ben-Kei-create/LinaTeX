@@ -948,6 +948,106 @@ struct FileOrganizationPractice: TypedPractice {
     }
 }
 
+/// Three deliberate stages of an illustrative script lifecycle. The lesson
+/// explicitly supplies known contents between creation and permissions. The
+/// final response is a fixed teaching fixture, not an interpreter or shell.
+struct ScriptLifecyclePractice: TypedPractice {
+    enum Stage { case prepare, permission, directRun }
+    let stage: Stage
+    private let filename = "report.sh"
+    private let message = "Review ready"
+    private var script: String { "#!/bin/bash\n" + "echo '\(message)'" }
+    private var filePreparation: TouchPractice { TouchPractice(filename: filename) }
+    private var permissionPractice: PermissionPractice {
+        PermissionPractice(filename: filename, before: "600", target: "700")
+    }
+
+    var command: String {
+        switch stage {
+        case .prepare: return filePreparation.command
+        case .permission: return "chmod u+x \(filename)"
+        case .directRun: return "./\(filename)"
+        }
+    }
+    var inputStructure: String {
+        switch stage {
+        case .prepare: return "コマンド → 新しいファイル名"
+        case .permission: return "コマンド → 所有者の実行権限 → ファイル名"
+        case .directRun: return "./ファイル名（今のフォルダのスクリプト）"
+        }
+    }
+    var reflectionPrompt: String {
+        switch stage {
+        case .prepare: return "空のファイルを作っただけで、何か処理が実行できるでしょうか？"
+        case .permission: return "内容を保存できたら、誰に実行権限を与えるべきでしょうか？"
+        case .directRun: return "内容を読んで確認した後、現在のフォルダのスクリプトを直接実行するには何が必要ですか？"
+        }
+    }
+    var reflectionExplanation: String {
+        switch stage {
+        case .prepare: return "touch は空ファイルを作るだけです。処理したい内容は別途保存します。"
+        case .permission: return "自分だけが使うなら所有者の実行権限だけを追加し、他者への権限は変えません。"
+        case .directRun: return "./ は現在のフォルダのファイルを明示します。実行権限と先頭のシェバンが適切なスクリプトを直接実行できます。"
+        }
+    }
+    var simulatedOutput: String {
+        switch stage {
+        case .prepare:
+            // Simulated empty file, with no executable contents yet.
+            return """
+            user@linux$ \(command)
+            user@linux$ wc -c \(filename)
+            0 \(filename)
+            [模擬確認] 空ファイルが用意できました。まだ処理内容はありません。次の段階では教材が提供する2行のスクリプトを保存済みの状態へ進みます。
+            """
+        case .permission:
+            let result = permissionPractice.simulatedOutput
+                .replacingOccurrences(of: "$ " + permissionPractice.command + "\n", with: "$ " + command + "\n")
+            return """
+            [模擬] 教材の2行を保存済みの状態
+            user@linux$ cat \(filename)
+            \(script)
+            \(result)
+            [模擬確認] 保存内容はそのまま、自分だけが実行できる権限になりました。
+            """
+        case .directRun:
+            return """
+            user@linux$ cat \(filename)
+            \(script)
+            user@linux$ \(command)
+            \(message)
+            user@linux$ echo $?
+            0
+            [模擬確認] 教材の echo が表示するはずの文字と正常終了を確認しました。実際のシェルは起動していません。
+            """
+        }
+    }
+
+    func errorMessage(for input: String) -> String? {
+        switch stage {
+        case .prepare:
+            return filePreparation.errorMessage(for: input)
+        case .permission:
+            let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+            if parts == ["chmod", "u+x", filename] { return nil }
+            if parts.count == 3 && parts[0] == "chmod" && ["+x", "a+x", "go+x"].contains(parts[1]) {
+                return "今回は自分だけが実行します。他の利用者に実行権限を広げる指定ではなく、所有者 u だけを明示しましょう。"
+            }
+            return permissionPractice.errorMessage(for: input)
+        case .directRun:
+            let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+            guard let verb = parts.first else { return "確認済みのスクリプトを直接実行するコマンドを入力してください。" }
+            if parts == [command] { return nil }
+            if verb == "bash" || verb == "sh" {
+                return "bash にファイルを渡して実行する方法もありますが、今回は実行権限とシェバンを使って、ファイル自体を直接起動する練習です。"
+            }
+            if verb == "cat" { return "cat は保存内容を表示するだけです。確認済みのスクリプトを実行する操作へ進みましょう。" }
+            if verb == filename { return "ファイル名だけでは PATH から探すことがあります。今回は現在のフォルダのファイルなので ./ を付けます。" }
+            return "現在のフォルダにある確認済みの \(filename) を直接実行します。別のファイルや追加のコマンドは指定しません。"
+        }
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

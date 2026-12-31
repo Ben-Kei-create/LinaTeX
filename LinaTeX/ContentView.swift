@@ -228,7 +228,9 @@ struct LessonView: View {
                         } else if pinsGuideAction && isTypedQuest && selectedTab == .problem && !keyboardVisible {
                             Button {
                                 let target = vm.currentLessonState == .waiting ? "practice-input-anchor" : "practice-action-anchor"
-                                withAnimation { scroll.scrollTo(target, anchor: .center) }
+                                // Keep this accessibility shortcut deterministic,
+                                // without animating while the viewport is resized.
+                                scroll.scrollTo(target, anchor: .center)
                             } label: {
                                 Label(vm.currentLessonState == .waiting ? "入力欄へ" : "次の操作へ", systemImage: "arrow.down.to.line")
                                     .font(.subheadline.weight(.semibold))
