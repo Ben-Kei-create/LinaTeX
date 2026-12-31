@@ -1172,6 +1172,147 @@ struct NetworkInspectionPractice: TypedPractice {
     }
 }
 
+/// Read-only storage investigation over one illustrative home filesystem.
+/// No files are searched, measured or deleted on the device.
+struct StorageTriagePractice: TypedPractice {
+    enum Stage { case filesystem, directories, candidates }
+    let stage: Stage
+    private let home = "/home/learner"
+    private let capacity = 100
+    private let used = 92
+    private let directories: [(name: String, gigabytes: Int)] =
+        [("downloads", 18), ("projects", 25), ("archive", 35)]
+    private struct Entry {
+        let path: String
+        let fullDaysSinceModification: Int
+        let regularFile: Bool
+    }
+    private var archiveEntries: [Entry] {
+        [
+            .init(path: "archive/old/review.log", fullDaysSinceModification: 45, regularFile: true),
+            .init(path: "archive/session.log", fullDaysSinceModification: 31, regularFile: true),
+            .init(path: "archive/current.log", fullDaysSinceModification: 3, regularFile: true),
+            .init(path: "archive/boundary.log", fullDaysSinceModification: 30, regularFile: true),
+            .init(path: "archive/README.txt", fullDaysSinceModification: 60, regularFile: true),
+            .init(path: "archive/folder.log", fullDaysSinceModification: 60, regularFile: false)
+        ]
+    }
+
+    var command: String {
+        switch stage {
+        case .filesystem: return "df -h \(home)"
+        case .directories: return "du -sh " + directories.map { $0.name }.joined(separator: " ")
+        case .candidates: return "find archive -type f -name '*.log' -mtime +30"
+        }
+    }
+    var inputStructure: String {
+        switch stage {
+        case .filesystem: return "コマンド → 読みやすい単位 → 調べたい場所"
+        case .directories: return "コマンド → 各対象の合計・読みやすい単位 → 比較する場所"
+        case .candidates: return "検索コマンド → 開始場所 → ファイル種別・名前・更新時刻の条件"
+        }
+    }
+    var reflectionPrompt: String {
+        switch stage {
+        case .filesystem: return "保存に失敗したとき、ファイルのサイズだけを調べれば空き容量が分かりますか？"
+        case .directories: return "ファイルシステムの使用率が高いとき、どのフォルダが大きいかはどう調べますか？"
+        case .candidates: return "古いファイル名を一覧表示しただけで、削除してよいと判断できるでしょうか？"
+        }
+    }
+    var reflectionExplanation: String {
+        switch stage {
+        case .filesystem: return "df は対象が載るファイルシステム全体の容量と使用状況を調べます。"
+        case .directories: return "du は指定したファイルやフォルダごとのディスク使用量を集計します。"
+        case .candidates: return "find は階層から条件に一致する対象を列挙できます。古いというだけでは削除してよいとは限りません。"
+        }
+    }
+
+    var simulatedOutput: String {
+        switch stage {
+        case .filesystem:
+            return """
+            learner@linux$ \(command)
+            Filesystem Size Used Avail Use% Mounted on
+            /dev/sdb1 \(capacity)G \(used)G \(capacity - used)G \(used * 100 / capacity)% /home
+            [模擬確認] /home が載るファイルシステムの空きは \(capacity - used)G です。どの場所が大きいかは次に調べます。
+            """
+        case .directories:
+            let rows = directories.map { "\($0.gigabytes)G\t\($0.name)" }.joined(separator: "\n")
+            let largest = directories.max { $0.gigabytes < $1.gigabytes }
+            return """
+            learner@linux$ \(command)
+            \(rows)
+            [模擬確認] 比較した3か所では \(largest?.name ?? "") が最大です。ファイルシステム全体の容量とは別の情報です。
+            """
+        case .candidates:
+            // -mtime +30 matches strictly more than 30 complete 24-hour periods.
+            let matches = archiveEntries.filter {
+                $0.regularFile && $0.path.hasSuffix(".log") && $0.fullDaysSinceModification > 30
+            }.map(\.path)
+            return """
+            learner@linux$ \(command)
+            \(matches.joined(separator: "\n"))
+            [模擬確認] 条件に合う通常ファイルは \(matches.count) 件です。表示しただけで、削除はしていません。保存期間・所有者・利用状況を確認してから次の判断をします。
+            """
+        }
+    }
+
+    func errorMessage(for input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "調査するコマンドを入力してください。" }
+        if parts.contains(where: { $0.contains(";") || $0.contains(">") || $0.contains("|") || $0.contains("&") }) {
+            return "今回は読み取りだけです。リダイレクトや追加操作を使わず、確認対象と条件を指定しましょう。"
+        }
+        switch stage {
+        case .filesystem:
+            if verb == "du" { return "du はディレクトリごとの使用量です。まず対象が載るファイルシステム全体の空き容量が必要です。" }
+            if verb == "ls" { return "ls はファイル情報の一覧です。ファイルシステム全体の使用率や空きは分かりません。" }
+            guard verb == "df" else { return "ファイルシステム全体の容量・空きを調べる操作を選びましょう。" }
+            if parts == ["df", "-h", home] || parts == ["df", "--human-readable", home] || parts == ["df", "-h", home + "/"] { return nil }
+            if parts == ["df", "-h"] { return "全ファイルシステムも確認できますが、今回は問題のある \(home) が載るものを指定します。" }
+            if parts == ["df", home] { return "対象は合っています。今回は読みやすい単位の -h も指定します。" }
+            return "読みやすい単位の -h と、調べたい場所 \(home) を指定しましょう。"
+        case .directories:
+            if verb == "df" { return "df は全体の空き容量です。今回はフォルダごとの使用量を比べます。" }
+            if verb == "ls" { return "ls の表示サイズはフォルダの中の合計使用量とは異なります。" }
+            guard verb == "du" else { return "フォルダ内を含めた使用量を集計する操作を選びましょう。" }
+            let names = directories.map { $0.name }
+            let flags = [["-sh"], ["-hs"], ["-s", "-h"], ["-h", "-s"]]
+            if flags.contains(where: { parts == ["du"] + $0 + names }) { return nil }
+            if parts.dropFirst().contains("*") || parts.dropFirst().contains(where: { $0.contains("*") }) {
+                return "今回は比較する3つのフォルダを明示します。ワイルドカードでは隠しフォルダや別の候補が含まれないことがあります。"
+            }
+            return "各対象の合計を表す -s、読みやすい単位の -h と、downloads projects archive の3か所をこの順に指定します。"
+        case .candidates:
+            if verb == "rm" || parts.contains("-delete") || parts.contains("-exec") || parts.contains("-execdir") {
+                return "古いログは候補の確認だけです。保存期間や使用状況を確認する前に削除・追加コマンドを実行しないでください。"
+            }
+            if verb == "grep" { return "grep はファイルの内容を検索します。今回は階層をたどり、ファイルの種類・名前・更新時刻で探します。" }
+            if verb == "ls" { return "ls は一覧ですが、下位階層まで指定の条件で探索する操作が必要です。" }
+            guard verb == "find" else { return "検索開始場所から条件に合うファイルを列挙する操作を使いましょう。" }
+            var args = Array(parts.dropFirst())
+            if args.last == "-print" { args.removeLast() }
+            guard args.first == "archive" else { return "対象は今いる場所の archive 以下です。別の場所は検索しません。" }
+            args.removeFirst()
+            // Permit each of the three independent AND predicates in any order.
+            guard args.count == 6 else { return "通常ファイル（-type f）、拡張子 .log（-name）、更新から30日より多い（-mtime +30）の3条件が必要です。" }
+            var conditions: [String: String] = [:]
+            for index in stride(from: 0, to: args.count, by: 2) {
+                if conditions[args[index]] != nil { return "同じ条件が重複しています。3種類の条件を一つずつ指定しましょう。" }
+                conditions[args[index]] = args[index + 1]
+            }
+            guard conditions["-type"] == "f" else { return "-type f で通常ファイルだけを指定します。名前が .log のディレクトリは除きます。" }
+            guard let name = conditions["-name"], name == "'*.log'" || name == "\"*.log\"" else {
+                return "-name '*.log' のようにワイルドカードを半角引用符で囲みます。シェルで先に展開せず、find の名前条件として渡します。"
+            }
+            guard conditions["-mtime"] == "+30" else {
+                return "-mtime +30 は更新から30日より多い完全な24時間単位（今回31日以上）が経過したものです。+ を付けましょう。"
+            }
+            return nil
+        }
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

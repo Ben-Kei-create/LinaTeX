@@ -32,6 +32,9 @@ private let scriptRunTransfer = ScriptLifecyclePractice(stage: .directRun)
 private let networkConnectTransfer = NetworkInspectionPractice(stage: .connect)
 private let networkBodyTransfer = NetworkInspectionPractice(stage: .fetchBody)
 private let networkCountTransfer = NetworkInspectionPractice(stage: .selectCount)
+private let storageFilesystemTransfer = StorageTriagePractice(stage: .filesystem)
+private let storageDirectoryTransfer = StorageTriagePractice(stage: .directories)
+private let storageCandidateTransfer = StorageTriagePractice(stage: .candidates)
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -1797,44 +1800,35 @@ let expertCourse3 = Course(
                     emoji: "💾",
                     estimatedMinutes: 12,
                     content: .scenario(ScenarioLesson(
-                        setup: "ディスク容量を監視し、不要なファイルを削除します。",
-                        goal: "df, du で段階的にディスク使用量を分析",
+                        setup: "研修用の模擬端末では /home/learner で保存時に容量不足の警告が出ました。どこが空き不足なのか、何が容量を使っているのか、どの古いログが候補になるかを順に調べます。削除や移動は行いません。",
+                        goal: "df の全体容量、du の対象別使用量、find の条件付き探索を区別して、安全な調査を行う",
                         steps: [
                             ScenarioStep(
-                                prompt: "すべてのファイルシステムのディスク使用率を確認します。",
-                                hint: "df -h",
-                                answer: "df",
-                                options: [
-                                    CommandOption(label: "df", command: "df", icon: "harddrive"),
-                                    CommandOption(label: "du", command: "du", icon: "chart.pie"),
-                                    CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                                ],
-                                simulatedOutput: "Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1       100G   50G   50G  50% /"
+                                prompt: "/home/learner が載るファイルシステムの容量・空き・使用率を読みやすい単位で表示します。ほかのファイルシステムではなく、問題の場所を指定してください。",
+                                hint: "ファイルシステム全体を表示する操作に、読みやすい単位 -h と対象のパスを指定します。",
+                                answer: storageFilesystemTransfer.command,
+                                options: [],
+                                simulatedOutput: storageFilesystemTransfer.simulatedOutput,
+                                typedPractice: storageFilesystemTransfer
                             ),
                             ScenarioStep(
-                                prompt: "ホームディレクトリの中で最も容量を使っているディレクトリを探します。",
-                                hint: "du -sh ~/*",
-                                answer: "du",
-                                options: [
-                                    CommandOption(label: "du", command: "du", icon: "chart.pie"),
-                                    CommandOption(label: "find", command: "find", icon: "magnifyingglass"),
-                                    CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                                ],
-                                simulatedOutput: "20G\t./Downloads\n5.2G\t./Documents\n1.5G\t./Pictures"
+                                prompt: "現在地は /home/learner です。存在する downloads、projects、archive の3フォルダそれぞれの合計使用量を、この順に読みやすい単位で表示して最大の場所を判断します。",
+                                hint: "フォルダごとの使用量を集計する操作に、合計 -s と読みやすい -h、対象3つを指定します。",
+                                answer: storageDirectoryTransfer.command,
+                                options: [],
+                                simulatedOutput: storageDirectoryTransfer.simulatedOutput,
+                                typedPractice: storageDirectoryTransfer
                             ),
                             ScenarioStep(
-                                prompt: "古いログファイルを確認し、削除対象を特定します。",
-                                hint: "find /var/log -type f -mtime +30",
-                                answer: "find",
-                                options: [
-                                    CommandOption(label: "find", command: "find", icon: "magnifyingglass"),
-                                    CommandOption(label: "ls", command: "ls", icon: "list.bullet"),
-                                    CommandOption(label: "tail", command: "tail", icon: "text.alignleft"),
-                                ],
-                                simulatedOutput: "/var/log/auth.log.1\n/var/log/syslog.1\n/var/log/nginx/access.log.2"
+                                prompt: "archive 以下から、通常ファイルで拡張子 .log、最終更新から30日より多い完全な24時間単位（31日以上）が経過したものを列挙します。名前のワイルドカードは引用符で囲み、削除はしません。",
+                                hint: "find の開始場所 archive に、通常ファイル -type f、名前 -name '*.log'、更新時刻 -mtime +30 の条件を追加します。",
+                                answer: storageCandidateTransfer.command,
+                                options: [],
+                                simulatedOutput: storageCandidateTransfer.simulatedOutput,
+                                typedPractice: storageCandidateTransfer
                             ),
                         ],
-                        finaleMessage: "✅ ディスク管理のエキスパート！"
+                        finaleMessage: "✅ 容量・使用場所・調査候補を区別して確認できました！"
                     ))
                 ),
                 Lesson(
@@ -1900,10 +1894,10 @@ let expertCourse3 = Course(
                             explanation: "-p err はプライオリティがerr以上（err, crit, alert, emerg）のログのみ表示、-S(--since) と -U(--until) で期間絞り込みです。journalctl は強力なフィルタリング機能を持ち、LinuC/LPIC のログ管理問題で頻出の組み合わせです。"
                         ),
                         QuizQuestion(
-                            question: "ルートパーティションのディスク使用率が 100% になりました。サービスを停止せずに緊急でディスク容量を確保する最善の方法は？",
-                            choices: ["journalctl --vacuum-size=100M でジャーナルを圧縮・削除する", "rm -rf /usr でシステムファイルを削除する", "すべてのプロセスを強制終了する", "再起動してキャッシュをクリアする"],
+                            question: "容量調査で古いアーカイブ済みジャーナルが大きいと確認しました。保存方針を確認し、担当者から古い記録の整理を許可された場合、指定サイズを目安にアーカイブ済みジャーナルを削減する操作は？",
+                            choices: ["journalctl --vacuum-size=100M で古いアーカイブ済みジャーナルを整理する", "すべてのシステムファイルを削除する", "すべてのプロセスを強制終了する", "再起動すれば必ず100MBになる"],
                             correctIndex: 0,
-                            explanation: "journalctl --vacuum-size=100M はジャーナルログを指定サイズ以内に圧縮・削除します。安全にディスクを開放できる標準的な手法です。また apt clean（apt キャッシュ削除）、find /tmp -mtime +1 -delete（古い一時ファイル削除）も有効です。/usr 削除はシステム破壊になります。"
+                            explanation: "journalctl --vacuum-size=100M は古いアーカイブ済みジャーナルファイルを削除して使用量を減らす操作です。圧縮する操作ではなく、アクティブなジャーナルは対象外なので全体が必ず100MB以内になるわけではありません。診断・監査に必要な記録の保存方針と許可を確認し、実行後は容量を再確認します。容量不足の原因が別にある場合は別の対処が必要です。"
                         ),
                         QuizQuestion(
                             question: "logrotate の主な役割として正しいのは？",

@@ -414,7 +414,7 @@ extension CurriculumDataTests {
             if case .scenario(let scenario) = item.content { return scenario.steps.filter { $0.typedPractice != nil } }
             return []
         }
-        XCTAssertEqual(typedSteps.count, 15)
+        XCTAssertEqual(typedSteps.count, 18)
         let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
         for (step, practice) in zip(scenario.steps, practices) {
             XCTAssertEqual(step.answer, practice.command)
@@ -703,5 +703,57 @@ extension CurriculumDataTests {
         let hostKey = try XCTUnwrap(content.questions.first { $0.question.contains("Host key verification failed") })
         XCTAssertTrue(hostKey.explanation.contains("信頼できる別経路"))
         XCTAssertTrue(hostKey.explanation.contains("確認できた場合だけ"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testStorageTriageDistinguishesFilesystemDirectoryAndOldLogCandidates() throws {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let lesson = try XCTUnwrap(lessons.first { $0.title == "ディスク容量の管理" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected storage scenario") }
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let guide = LessonDialogue.turns(for: lesson)
+        XCTAssertEqual(guide.count, 4)
+        let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
+        for (step, practice) in zip(scenario.steps, practices) {
+            XCTAssertTrue(step.options.isEmpty)
+            XCTAssertEqual(step.answer, practice.command)
+            XCTAssertNil(practice.errorMessage(for: practice.command))
+            XCTAssertNotNil(practice.errorMessage(for: practice.command + "; ls"))
+            XCTAssertFalse(guide.contains { $0.example?.contains(practice.command) == true })
+        }
+        XCTAssertNil(practices[0].errorMessage(for: "df --human-readable /home/learner"))
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "du -sh /home/learner")).contains("全体"))
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "df -h")).contains("問題のある"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("100G 92G 8G 92% /home"))
+
+        XCTAssertNil(practices[1].errorMessage(for: "du -s -h downloads projects archive"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "df -h")).contains("フォルダごと"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "du -sh *")).contains("ワイルドカード"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("35G\tarchive"))
+        XCTAssertTrue(practices[1].simulatedOutput.contains("archive が最大"))
+
+        XCTAssertNil(practices[2].errorMessage(for: "find archive -mtime +30 -name '*.log' -type f -print"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "find archive -type f -name *.log -mtime +30")).contains("引用符"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "find archive -type f -name '*.log' -mtime 30")).contains("31日以上"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "find archive -type d -name '*.log' -mtime +30")).contains("通常ファイル"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "find archive -type f -name '*.log' -mtime +30 -delete")).contains("削除"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("archive/old/review.log"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("archive/session.log"))
+        for absent in ["archive/current.log", "archive/boundary.log", "archive/README.txt", "archive/folder.log"] {
+            XCTAssertFalse(practices[2].simulatedOutput.contains(absent), absent)
+        }
+        XCTAssertTrue(practices[2].simulatedOutput.contains("2 件"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("削除はしていません"))
+
+        let quiz = try XCTUnwrap(lessons.first { $0.title == "ストレージ・ログ管理の深掘りテスト" })
+        guard case .quiz(let content) = quiz.content else { return XCTFail("Expected storage quiz") }
+        let vacuum = try XCTUnwrap(content.questions.first { $0.choices.first?.contains("--vacuum-size") == true })
+        XCTAssertTrue(vacuum.explanation.contains("圧縮する操作ではなく"))
+        XCTAssertTrue(vacuum.explanation.contains("アクティブなジャーナルは対象外"))
+        XCTAssertTrue(vacuum.question.contains("許可"))
     }
 }

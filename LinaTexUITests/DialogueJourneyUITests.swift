@@ -84,10 +84,20 @@ final class DialogueJourneyUITests: XCTestCase {
 
     @MainActor
     private func expectResult(_ fragment: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let result = app.descendants(matching: .any)["practice-result"].firstMatch
+        // TerminalPanel exposes the result as a single accessibility element
+        // (XCUI Other). Avoid querying every descendant of the application.
+        let result = app.otherElements["practice-result"].firstMatch
         let predicate = NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value CONTAINS %@)", fragment, fragment)
         let observed = XCTNSPredicateExpectation(predicate: predicate, object: result)
-        XCTAssertEqual(XCTWaiter.wait(for: [observed], timeout: 12), .completed, "Expected terminal result: \(fragment)", file: file, line: line)
+        // Runs on the hosted iPhone simulators have stalled individual
+        // accessibility queries for >20 s even when the result is on screen.
+        // Keep the exact content assertion, but allow queries to settle.
+        let outcome = XCTWaiter.wait(for: [observed], timeout: 45)
+        if outcome != .completed {
+            capture("terminal-result-timeout", app: app)
+            print("Expected result: \(fragment); AX result: \(result.debugDescription)")
+        }
+        XCTAssertEqual(outcome, .completed, "Expected terminal result: \(fragment)", file: file, line: line)
     }
 
     @MainActor
