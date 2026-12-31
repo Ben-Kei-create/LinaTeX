@@ -414,7 +414,7 @@ extension CurriculumDataTests {
             if case .scenario(let scenario) = item.content { return scenario.steps.filter { $0.typedPractice != nil } }
             return []
         }
-        XCTAssertEqual(typedSteps.count, 12)
+        XCTAssertEqual(typedSteps.count, 15)
         let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
         for (step, practice) in zip(scenario.steps, practices) {
             XCTAssertEqual(step.answer, practice.command)
@@ -653,5 +653,55 @@ extension CurriculumDataTests {
         XCTAssertTrue(practices[2].simulatedOutput.contains("$ ./report.sh\nReview ready"))
         XCTAssertTrue(practices[2].simulatedOutput.contains("$ echo $?\n0"))
         XCTAssertTrue(practices[2].simulatedOutput.contains("実際のシェルは起動していません"))
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testNetworkTransferSeparatesAuthorizedLoginBodyAndNestedJSONValue() throws {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let lesson = try XCTUnwrap(lessons.first { $0.title == "ネットワークコマンド実践" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected remote inspection scenario") }
+        XCTAssertEqual(lesson.id, Lesson.stableID(for: lesson.title))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let guide = LessonDialogue.turns(for: lesson)
+        XCTAssertEqual(guide.count, 4)
+        let practices = try scenario.steps.map { try XCTUnwrap($0.typedPractice) }
+        for (step, practice) in zip(scenario.steps, practices) {
+            XCTAssertTrue(step.options.isEmpty)
+            XCTAssertEqual(step.answer, practice.command)
+            XCTAssertNil(practice.errorMessage(for: practice.command))
+            XCTAssertNotNil(practice.errorMessage(for: practice.command + "; ls"))
+            XCTAssertFalse(guide.contains { $0.example?.contains(practice.command) == true })
+        }
+
+        XCTAssertNil(practices[0].errorMessage(for: "ssh -l analyst review.example.test"))
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "ssh root@review.example.test")).contains("認可"))
+        XCTAssertTrue(try XCTUnwrap(practices[0].errorMessage(for: "ssh -o StrictHostKeyChecking=no analyst@review.example.test")).contains("検証"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("登録済みホスト鍵と一致"))
+        XCTAssertTrue(practices[0].simulatedOutput.contains("認証情報は入力していません"))
+
+        XCTAssertNil(practices[1].errorMessage(for: "curl https://api.example.test/review"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "curl -i https://api.example.test/review")).contains("本文だけ"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "curl -I https://api.example.test/review")).contains("HEAD"))
+        XCTAssertTrue(try XCTUnwrap(practices[1].errorMessage(for: "curl -X POST https://api.example.test/review")).contains("更新"))
+        let json = try XCTUnwrap(practices[1].simulatedOutput.split(separator: "\n").first { $0.hasPrefix("{") })
+        let decoded = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let summary = try XCTUnwrap(decoded["summary"] as? [String: Int])
+        let failed = try XCTUnwrap(summary["failed"])
+
+        XCTAssertNil(practices[2].errorMessage(for: "curl https://api.example.test/review|jq -r .summary.failed"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "curl -sS https://api.example.test/review | jq '.failed'")).contains("最上位"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "curl -sS https://api.example.test/review | jq '.summary.completed'")).contains("完了数"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "curl -sS https://api.example.test/review | grep failed")).contains("構造"))
+        XCTAssertTrue(try XCTUnwrap(practices[2].errorMessage(for: "curl -i https://api.example.test/review | jq '.summary.failed'")).contains("本文だけ"))
+        XCTAssertTrue(practices[2].simulatedOutput.contains("\n" + String(failed) + "\n"))
+        XCTAssertTrue(practices[2].simulatedOutput(for: "curl https://api.example.test/review|jq -r .summary.failed").contains("$ curl https://api.example.test/review|jq -r .summary.failed"))
+        let quiz = try XCTUnwrap(lessons.first { $0.title == "ネットワーク・セキュリティクイズ" })
+        guard case .quiz(let content) = quiz.content else { return XCTFail("Expected network quiz") }
+        let hostKey = try XCTUnwrap(content.questions.first { $0.question.contains("Host key verification failed") })
+        XCTAssertTrue(hostKey.explanation.contains("信頼できる別経路"))
+        XCTAssertTrue(hostKey.explanation.contains("確認できた場合だけ"))
     }
 }

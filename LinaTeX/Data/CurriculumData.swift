@@ -29,6 +29,9 @@ private let sharedPermissionPractice = PermissionPractice(filename: "review-note
 private let scriptPrepareTransfer = ScriptLifecyclePractice(stage: .prepare)
 private let scriptPermissionTransfer = ScriptLifecyclePractice(stage: .permission)
 private let scriptRunTransfer = ScriptLifecyclePractice(stage: .directRun)
+private let networkConnectTransfer = NetworkInspectionPractice(stage: .connect)
+private let networkBodyTransfer = NetworkInspectionPractice(stage: .fetchBody)
+private let networkCountTransfer = NetworkInspectionPractice(stage: .selectCount)
 let basicsCourseLessons: [Lesson] = [
     // cp - Copy Files
     Lesson(
@@ -1176,44 +1179,35 @@ let advancedCourse = Course(
                     emoji: "🌐",
                     estimatedMinutes: 14,
                     content: .scenario(ScenarioLesson(
-                        setup: "リモートサーバーに接続し、Web API からデータを取得します。",
-                        goal: "SSH と curl の実務使用",
+                        setup: "認可済みの研修用ホスト review.example.test に analyst として接続した想定で、レビューAPIの失敗件数を確認します。ホスト鍵は管理者から照合済みです。接続・認証・HTTPは実際には行わず、固定のJSONを使う模擬練習です。",
+                        goal: "安全な遠隔接続とHTTP本文取得を区別し、JSONの構造から必要な失敗件数だけを取り出す",
                         steps: [
                             ScenarioStep(
-                                prompt: "リモートサーバー example.com に SSH で接続します。",
-                                hint: "ssh user@example.com",
-                                answer: "ssh",
-                                options: [
-                                    CommandOption(label: "ssh", command: "ssh", icon: "network"),
-                                    CommandOption(label: "telnet", command: "telnet", icon: "square.connected.to.square"),
-                                    CommandOption(label: "curl", command: "curl", icon: "arrow.down.doc"),
-                                ],
-                                simulatedOutput: "The authenticity of host 'example.com' can't be established.\nRSA key fingerprint is...\nuser@example.com's password:\nuser@example.com:~$"
+                                prompt: "標準ポート22の review.example.test に、許可された analyst としてリモートシェルを開く想定です。ユーザー名と接続先を明示してください。",
+                                hint: "暗号化された遠隔シェルへ接続する操作に利用者名@ホストを指定します。パスワードやホスト鍵の検証を無効化する設定は不要です。",
+                                answer: networkConnectTransfer.command,
+                                options: [],
+                                simulatedOutput: networkConnectTransfer.simulatedOutput,
+                                typedPractice: networkConnectTransfer
                             ),
                             ScenarioStep(
-                                prompt: "API エンドポイント https://api.example.com/data からデータを取得します。",
-                                hint: "curl https://api.example.com/data",
-                                answer: "curl",
-                                options: [
-                                    CommandOption(label: "curl", command: "curl", icon: "arrow.down.doc"),
-                                    CommandOption(label: "wget", command: "wget", icon: "arrow.down.circle"),
-                                    CommandOption(label: "ssh", command: "ssh", icon: "network"),
-                                ],
-                                simulatedOutput: "{\"status\":\"success\",\"data\":[{\"id\":1,\"name\":\"Item 1\"}]}"
+                                prompt: "https://api.example.test/review のJSON本文を読み取り、内容を観察します。次の手順でJSONとして処理するのでHTTPヘッダーは混ぜず、保存・更新はしません。",
+                                hint: "curl の通常の出力は本文です。進捗表示だけ抑える場合は -sS（silent と show-error）を使えます。",
+                                answer: networkBodyTransfer.command,
+                                options: [],
+                                simulatedOutput: networkBodyTransfer.simulatedOutput,
+                                typedPractice: networkBodyTransfer
                             ),
                             ScenarioStep(
-                                prompt: "JSON データを jq で整形表示します。",
-                                hint: "curl https://api.example.com/data | jq",
-                                answer: "jq",
-                                options: [
-                                    CommandOption(label: "jq", command: "jq", icon: "square.and.pencil"),
-                                    CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                                    CommandOption(label: "cat", command: "cat", icon: "doc.text"),
-                                ],
-                                simulatedOutput: "{\n  \"status\": \"success\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Item 1\"\n    }\n  ]\n}"
+                                prompt: "先ほどのJSONでは summary の中に failed と completed がありました。今度はAPI本文をパイプで jq に渡し、失敗件数だけを表示してください。",
+                                hint: "本文を取得するコマンドの後に | で jq をつなぎ、summary の中の failed をドットで指定します。",
+                                answer: networkCountTransfer.command,
+                                options: [],
+                                simulatedOutput: networkCountTransfer.simulatedOutput,
+                                typedPractice: networkCountTransfer
                             ),
                         ],
-                        finaleMessage: "✅ ネットワーク操作のプロになりました！"
+                        finaleMessage: "✅ 遠隔接続・HTTP本文・JSONの値の抽出を区別できました！"
                     ))
                 ),
                 Lesson(
@@ -1231,7 +1225,7 @@ let advancedCourse = Course(
                                     "ネットワークが切断されている"
                                 ],
                                 correctIndex: 0,
-                                explanation: "SSH は最初の接続時にサーバーの公開鍵を ~/.ssh/known_hosts に保存します。次回以降、保存した鍵と異なる場合に警告が出ます。サーバーの OS 再インストール後によく発生します。ssh-keygen -R hostname でエントリを削除してから再接続できます。一方、予期しない変更は中間者攻撃（MITM）のサインである場合もあります。"
+                                explanation: "SSH は保存済みのホスト鍵と接続先の鍵が一致しないと警告を出します。サーバーの再構築や正当な鍵の更新もあり得ますが、予期しない変更は中間者攻撃の可能性もあります。まず接続を止め、管理者など信頼できる別経路で新しい鍵の指紋を照合します。正当な更新だと確認できた場合だけ、古い記録を更新します。検証を無効にして接続しないことが大切です。"
                             ),
                             QuizQuestion(
                                 question: "curl で HTTP POST リクエストを送り、JSON データを含めるコマンドはどれか？",

@@ -264,7 +264,10 @@ struct LessonView: View {
                 }
 
                 // ── Footer ──────────────────────────────────────────────────
-                if !(pinsGuideAction && keyboardVisible) {
+                // Reuse the existing large-text editing behavior at every size:
+                // reserve the keyboard viewport for the actual exercise, then
+                // restore normal tab navigation and the ad when editing ends.
+                if !keyboardVisible {
                 VStack(spacing: 0) {
                     if !isConceptOnly {
                         HStack(spacing: 8) {
@@ -275,6 +278,7 @@ struct LessonView: View {
                             ) {
                                 withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .learning }
                             }
+                            .accessibilityIdentifier("lesson-footer-guide")
                             TabSelectorButton(
                                 icon: "terminal", label: "実践",
                                 isSelected: selectedTab == .problem,

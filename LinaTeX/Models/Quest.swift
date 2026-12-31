@@ -1048,6 +1048,130 @@ struct ScriptLifecyclePractice: TypedPractice {
     }
 }
 
+/// A fictional remote session and one reproducible JSON response. Only known
+/// command shapes are compared; no connection, credential or shell is used.
+struct NetworkInspectionPractice: TypedPractice {
+    enum Stage { case connect, fetchBody, selectCount }
+    let stage: Stage
+    private let endpoint = "https://api.example.test/review"
+    private let login = SSHLoginPractice(username: "analyst", hostname: "review.example.test")
+
+    private struct Response: Encodable {
+        struct Summary: Encodable {
+            let completed: Int
+            let failed: Int
+        }
+        let summary: Summary
+        let state: String
+    }
+    private var response: Response {
+        Response(summary: .init(completed: 5, failed: 2), state: "ready")
+    }
+    private var responseBody: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let bytes = try? encoder.encode(response),
+              let json = String(data: bytes, encoding: .utf8) else { return "{}" }
+        return json
+    }
+
+    var command: String {
+        switch stage {
+        case .connect: return login.command
+        case .fetchBody: return "curl -sS \(endpoint)"
+        case .selectCount: return "curl -sS \(endpoint) | jq '.summary.failed'"
+        }
+    }
+    var inputStructure: String {
+        switch stage {
+        case .connect: return "コマンド → 利用者名@ホスト名"
+        case .fetchBody: return "取得コマンド → URL（進捗表示の調整は任意）"
+        case .selectCount: return "HTTP本文を取得するコマンド | JSONのキーを選ぶコマンド"
+        }
+    }
+    var reflectionPrompt: String {
+        switch stage {
+        case .connect: return "ホスト鍵が分からない接続先を、警告のまま承認してよいでしょうか？"
+        case .fetchBody: return "HTTP の応答を後から JSON として処理する場合、本文以外のヘッダーを混ぜてよいでしょうか？"
+        case .selectCount: return "JSON の中から一つの数値だけが欲しいとき、文字列の検索と構造の選択はどう違いますか？"
+        }
+    }
+    var reflectionExplanation: String {
+        switch stage {
+        case .connect: return "認可された利用者と正当なホストを確認してから、暗号化された接続を使うことが大切です。"
+        case .fetchBody: return "読み取りの GET で本文を取得します。通常の出力は本文なので、JSON として次の処理に渡せます。"
+        case .selectCount: return "jq は JSON の構造を解釈し、特定のキーの値を抽出できます。パイプで受け取った本文を使えば目的の値だけを得られます。"
+        }
+    }
+
+    var simulatedOutput: String {
+        switch stage {
+        case .connect: return login.simulatedOutput
+        case .fetchBody:
+            return """
+            analyst@review.example.test$ \(command)
+            \(responseBody)
+            [模擬確認] この固定JSON本文を次の処理で利用できます。通信は行っていません。
+            """
+        case .selectCount:
+            return """
+            analyst@review.example.test$ \(command)
+            \(response.summary.failed)
+            [模擬確認] summary の中の failed だけを選びました。元の応答が示す完了数は \(response.summary.completed) ですが、今回は失敗件数だけが必要です。
+            """
+        }
+    }
+
+    private func bodyError(_ input: String) -> String? {
+        let parts = normalizedCommandLine(input).split(separator: " ").map(String.init)
+        guard let verb = parts.first else { return "JSON 本文を取得するコマンドを入力してください。" }
+        if verb == "ssh" || verb == "ping" { return "リモート操作や到達性確認ではなく、今回は HTTP の JSON 本文を取得します。" }
+        guard verb == "curl" else { return "HTTP の本文を端末へ出力できる取得操作を使いましょう。" }
+        let args = Array(parts.dropFirst())
+        if args.contains("-i") || args.contains("--include") {
+            return "ヘッダーも確認するには -i が有用ですが、次は JSON として渡したいので本文だけを出力します。"
+        }
+        if args.contains("-I") || args.contains("--head") {
+            return "-I は通常 HEAD で本文が得られません。今回は JSON 本文が必要です。"
+        }
+        if args.contains(where: { ["-o", "--output", "-O", "POST", "PUT", "PATCH", "DELETE", "-d", "--data"].contains($0) || $0.contains(">") }) {
+            return "今回は読み取りの GET で本文を表示するだけです。保存、送信、更新は必要ありません。"
+        }
+        let accepted = [[endpoint], ["-sS", endpoint], ["-s", "-S", endpoint],
+                        ["--silent", "--show-error", endpoint], ["-X", "GET", endpoint]]
+        if accepted.contains(args) { return nil }
+        if !args.contains(endpoint) { return "取得対象は \(endpoint) です。URL の名前を確認しましょう。" }
+        return "今回は URL だけ、または進捗を抑えエラーを表示する -sS を指定します。追加コマンドは不要です。"
+    }
+
+    func errorMessage(for input: String) -> String? {
+        switch stage {
+        case .connect: return login.errorMessage(for: input)
+        case .fetchBody: return bodyError(input)
+        case .selectCount:
+            let segments = input.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard segments.count == 2 else {
+                if bodyError(input) == nil { return "本文は取得できています。パイプ | の後で必要な JSON の値だけを選びましょう。" }
+                return "取得と JSON の抽出を1本のパイプでつなぎます。パイプの前後に必要なコマンドを指定しましょう。"
+            }
+            if let reason = bodyError(segments[0]) { return reason }
+            let filter = normalizedCommandLine(segments[1]).split(separator: " ").map(String.init)
+            guard let verb = filter.first else { return "パイプの後に JSON を処理するコマンドが必要です。" }
+            if verb == "grep" { return "grep は文字列に一致する行を選びます。今回は JSON の summary の中の failed という構造をたどります。" }
+            guard verb == "jq" else { return "パイプの後は JSON の構造を解釈して値を選ぶ操作を使いましょう。" }
+            var args = Array(filter.dropFirst())
+            if args.first == "-r" { args.removeFirst() }
+            guard args.count == 1 else { return "jq には選びたい JSON のキーの式を一つ指定します。標準入力から受け取るのでファイル名は不要です。" }
+            let expression = practiceToken(args[0])
+            if expression == "." || expression == ".summary" { return "その式では JSON 全体または summary 全体が出ます。summary の中の failed だけを指定しましょう。" }
+            if expression == ".failed" { return "failed は最上位ではなく summary の中にあります。入れ子のキーを順に指定します。" }
+            if expression == ".summary.completed" { return "completed は完了数です。今回は失敗件数を選びます。" }
+            guard expression == ".summary.failed" else { return "summary の中の failed というキーだけを選びましょう。キーはドットでつなぎます。" }
+            return nil
+        }
+    }
+}
+
 struct CommandOption: Identifiable {
     let id = UUID()
     let label: String

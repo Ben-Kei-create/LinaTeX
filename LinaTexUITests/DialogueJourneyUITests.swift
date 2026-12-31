@@ -99,9 +99,18 @@ final class DialogueJourneyUITests: XCTestCase {
         tap(field, in: app)
         let wrong = "cp config_backup.txt config.txt"
         field.typeText(wrong)
+        let guideFooter = app.buttons["lesson-footer-guide"]
+        let adPreview = app.staticTexts["広告プレビュー"]
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The software keyboard must be active while editing")
+        let hidden = [guideFooter, adPreview].map {
+            XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: $0)
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: hidden, timeout: 20), .completed, "Tabs and ad should not occupy the keyboard viewport")
         capture("standard-command-entry", app: app)
         field.typeText("\n")
         expectResult("コピー元とコピー先が逆", in: app)
+        XCTAssertTrue(guideFooter.waitForExistence(timeout: 20), "Tabs must return after keyboard dismissal")
+        XCTAssertTrue(adPreview.waitForExistence(timeout: 20), "Ad preview must return after keyboard dismissal")
         capture("standard-reversed-arguments", app: app)
 
         tap(app.buttons["practice-retry"], in: app)
