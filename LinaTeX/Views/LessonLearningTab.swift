@@ -321,7 +321,7 @@ struct LessonLearningTabView: View {
                     if let correct = turn.correctChoice, let choice = progress.selectedChoice,
                        let feedback = turn.feedback(for: choice) {
                         mentorBubble(title: choice == correct ? "その考え方で合っています" : "選んだ操作を比べてみましょう",
-                                     text: feedback)
+                                     text: feedback, textIdentifier: "guide-feedback-text")
                             .id("guide-feedback-anchor")
                         DisclosureGroup("ほかの選択肢も比較する") {
                             VStack(alignment: .leading, spacing: 12) {
@@ -373,8 +373,13 @@ struct LessonLearningTabView: View {
         .padding(.bottom, 10)
     }
 
-    private func mentorBubble(title: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+    private func mentorBubble(title: String, text: String, textIdentifier: String? = nil) -> some View {
+        let bodyText = Text(text)
+            .font(.body)
+            .foregroundColor(ModernTheme.textPrimary)
+            .lineSpacing(5)
+            .fixedSize(horizontal: false, vertical: true)
+        return HStack(alignment: .top, spacing: 12) {
             Image(systemName: "chevron.left.forwardslash.chevron.right")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(course.level.modernColor)
@@ -385,11 +390,11 @@ struct LessonLearningTabView: View {
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(course.level.modernColor)
-                Text(text)
-                    .font(.body)
-                    .foregroundColor(ModernTheme.textPrimary)
-                    .lineSpacing(5)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let textIdentifier {
+                    bodyText.accessibilityIdentifier(textIdentifier)
+                } else {
+                    bodyText
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -421,6 +426,7 @@ struct LessonLearningTabView: View {
         .frame(minHeight: 48)
         .background(fill, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline))
+        .contentShape(Rectangle())
 
         if progress.revealed {
             // After revealing an explanation these rows are reference material,
@@ -440,6 +446,7 @@ struct LessonLearningTabView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("guide-choice-\(index)")
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityValue(selected ? "選択中" : "未選択")
         }
     }
 
@@ -489,6 +496,9 @@ struct LessonGuidePrimaryAction: View {
             .foregroundColor(ModernTheme.textPrimary)
             .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 13))
             .overlay(RoundedRectangle(cornerRadius: 13).stroke(course.level.modernColor, lineWidth: 1.5))
+            // The full outlined CTA is tappable, including the HStack's
+            // flexible space between its title and trailing icon.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("guide-action-\(title)")

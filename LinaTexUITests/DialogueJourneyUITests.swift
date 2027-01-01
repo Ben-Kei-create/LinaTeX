@@ -73,8 +73,36 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertFalse(reason.isEnabled, "Explanation must stay locked until a prediction is made")
         let wrongPrediction = app.buttons["guide-choice-0"]
         tap(wrongPrediction, in: app)
-        tap(reason, in: app)
-        let feedback = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "元の名前がなくなります")).firstMatch
+        // Verify the chosen answer, not just that some answer unlocked reveal.
+        // A scroll gesture must not silently change the learner's choice.
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true OR value == %@", "選択中"), object: wrongPrediction)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed,
+                       "The intended wrong prediction must be selected")
+        scrollTo(reason, in: app)
+        XCTAssertTrue(wrongPrediction.isSelected || wrongPrediction.value as? String == "選択中", "Scrolling to explanation must preserve the choice")
+        XCTAssertTrue(reason.isEnabled)
+        reason.tap()
+        let next = action("次の会話へ", in: app)
+        if !next.waitForExistence(timeout: 12) {
+            // The hosted standard simulator previously left the selected
+            // answer intact with the reveal button still visible after a tap.
+            // Retry the same deliberate action once only if it did not advance.
+            capture(screenshotPrefix + "-guide-reveal-not-activated", app: app)
+            XCTAssertTrue(reason.exists && reason.isEnabled,
+                          "Reveal must either advance or still offer the same action")
+            XCTAssertTrue(wrongPrediction.isSelected || wrongPrediction.value as? String == "選択中")
+            tap(reason, in: app)
+            XCTAssertTrue(next.waitForExistence(timeout: 12),
+                          "Reveal must advance to the explanation")
+        }
+        let feedback = app.staticTexts["guide-feedback-text"]
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", "元の名前がなくなります"), object: feedback)
+        let observed = XCTWaiter.wait(for: [expected], timeout: 25)
+        if observed != .completed {
+            capture(screenshotPrefix + "-guide-feedback-mismatch", app: app)
+            print("Expected chosen-answer feedback; actual guide: \(app.debugDescription)")
+        }
+        XCTAssertEqual(observed, .completed, "The explanation must address the selected mv prediction")
         scrollTo(feedback, in: app)
         capture(screenshotPrefix + "-guide-feedback", app: app)
         tap(action("次の会話へ", in: app), in: app)
