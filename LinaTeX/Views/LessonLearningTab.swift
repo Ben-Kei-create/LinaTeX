@@ -398,35 +398,49 @@ struct LessonLearningTabView: View {
         }
     }
 
+    @ViewBuilder
     private func choiceRow(_ title: String, index: Int, correct: Int?) -> some View {
         let selected = progress.selectedChoice == index
         let isCorrect = progress.revealed && correct == index
         let isIncorrect = progress.revealed && selected && correct != index
-        return Button {
-            guard !progress.revealed else { return }
-            progress.selectedChoice = index
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: isCorrect ? "checkmark.circle.fill" : isIncorrect ? "xmark.circle" : selected ? "largecircle.fill.circle" : "circle")
-                    .foregroundColor(isCorrect ? ModernTheme.success : course.level.modernColor)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(.body.weight(selected ? .semibold : .regular))
-                    .foregroundColor(ModernTheme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-            .frame(minHeight: 48)
-            .background(selected || isCorrect ? course.level.modernColor.opacity(0.11) : ModernTheme.bgCard,
-                        in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? course.level.modernColor : ModernTheme.border))
+        let iconColor = isCorrect ? ModernTheme.success : isIncorrect ? ModernTheme.danger : course.level.modernColor
+        let fill = isCorrect ? ModernTheme.successSoft : isIncorrect ? ModernTheme.dangerSoft :
+            selected ? course.level.modernColor.opacity(0.11) : ModernTheme.bgCard
+        let outline = isCorrect || isIncorrect || selected ? iconColor : ModernTheme.border
+        let row = HStack(spacing: 10) {
+            Image(systemName: isCorrect ? "checkmark.circle.fill" : isIncorrect ? "xmark.circle.fill" : selected ? "largecircle.fill.circle" : "circle")
+                .foregroundColor(iconColor)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.body.weight(selected ? .semibold : .regular))
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .disabled(progress.revealed)
-        .accessibilityIdentifier("guide-choice-\(index)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityValue(isCorrect ? "正しい選択肢" : isIncorrect ? "選んだ選択肢、今回は不正解" : "")
+        .padding(14)
+        .frame(minHeight: 48)
+        .background(fill, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline))
+
+        if progress.revealed {
+            // After revealing an explanation these rows are reference material,
+            // not controls. Avoid the disabled button treatment that washed out
+            // the command text just when the learner needs to compare it.
+            row
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(isCorrect ? "正しい選択肢" : isIncorrect ? "選んだ選択肢、今回は不正解" : "ほかの選択肢")
+        } else {
+            Button {
+                guard !progress.revealed else { return }
+                progress.selectedChoice = index
+            } label: {
+                row
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("guide-choice-\(index)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
     }
 
 }

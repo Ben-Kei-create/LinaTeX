@@ -1800,7 +1800,7 @@ let expertCourse3 = Course(
                     emoji: "💾",
                     estimatedMinutes: 12,
                     content: .scenario(ScenarioLesson(
-                        setup: "研修用の模擬端末では /home/learner で保存時に容量不足の警告が出ました。どこが空き不足なのか、何が容量を使っているのか、どの古いログが候補になるかを順に調べます。削除や移動は行いません。",
+                        setup: "研修用の模擬端末で /home/learner に10 GiBのデータを書き出す予定です。必要な空き容量があるか、何が容量を使っているか、古いログが候補になるかを順に調べます。容量は教材の固定値で、実際の削除・移動・書き出しは行いません。",
                         goal: "df の全体容量、du の対象別使用量、find の条件付き探索を区別して、安全な調査を行う",
                         steps: [
                             ScenarioStep(
@@ -1809,7 +1809,8 @@ let expertCourse3 = Course(
                                 answer: storageFilesystemTransfer.command,
                                 options: [],
                                 simulatedOutput: storageFilesystemTransfer.simulatedOutput,
-                                typedPractice: storageFilesystemTransfer
+                                typedPractice: storageFilesystemTransfer,
+                                reasoningQuestion: storageFilesystemTransfer.reasoningQuestion
                             ),
                             ScenarioStep(
                                 prompt: "現在地は /home/learner です。存在する downloads、projects、archive の3フォルダそれぞれの合計使用量を、この順に読みやすい単位で表示して最大の場所を判断します。",
@@ -1825,7 +1826,8 @@ let expertCourse3 = Course(
                                 answer: storageCandidateTransfer.command,
                                 options: [],
                                 simulatedOutput: storageCandidateTransfer.simulatedOutput,
-                                typedPractice: storageCandidateTransfer
+                                typedPractice: storageCandidateTransfer,
+                                reasoningQuestion: storageCandidateTransfer.reasoningQuestion
                             ),
                         ],
                         finaleMessage: "✅ 容量・使用場所・調査候補を区別して確認できました！"

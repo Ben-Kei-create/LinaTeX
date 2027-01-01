@@ -542,6 +542,24 @@ extension AppViewModelTests {
             XCTAssertEqual(vm.totalXP, startXP + 30)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
+            // Same gate as the scenario view: command success alone does not
+            // advance a checkpoint, and reasoning never adds practice XP.
+            var reasoning = ScenarioReasoningProgress()
+            let earnedXP = vm.totalXP
+            if let question = step.reasoningQuestion {
+                XCTAssertFalse(reasoning.canAdvance(for: question))
+                let wrong = (question.correctIndex + 1) % question.choices.count
+                reasoning.select(wrong, for: question)
+                reasoning.reveal(for: question)
+                XCTAssertFalse(reasoning.canAdvance(for: question))
+                XCTAssertEqual(vm.totalXP, earnedXP)
+                reasoning.retry()
+                reasoning.select(question.correctIndex, for: question)
+                XCTAssertFalse(reasoning.canAdvance(for: question))
+                reasoning.reveal(for: question)
+            }
+            XCTAssertTrue(reasoning.canAdvance(for: step.reasoningQuestion))
+            XCTAssertEqual(vm.totalXP, earnedXP)
             if index < scenario.steps.count - 1 { vm.nextStep() }
         }
         XCTAssertTrue(vm.finishLesson(lesson, in: course))

@@ -1180,6 +1180,7 @@ struct StorageTriagePractice: TypedPractice {
     private let home = "/home/learner"
     private let capacity = 100
     private let used = 92
+    private let exportGiB = 10
     private let directories: [(name: String, gigabytes: Int)] =
         [("downloads", 18), ("projects", 25), ("archive", 35)]
     private struct Entry {
@@ -1227,6 +1228,35 @@ struct StorageTriagePractice: TypedPractice {
         }
     }
 
+    var reasoningQuestion: ScenarioReasoningQuestion? {
+        let available = capacity - used
+        let shortage = exportGiB - available
+        switch stage {
+        case .filesystem:
+            return ScenarioReasoningQuestion(
+                prompt: "この模擬環境で必要な書き出し容量は \(exportGiB) GiB です。df の結果から、このまま書き出せるでしょうか？",
+                choices: [
+                    .init(text: "使用率が92%なので、必要な容量に関係なく書き出せない。", feedback: "使用率だけでは必要な容量との差は分かりません。空き容量 Avail と書き出しに必要な容量を比較しましょう。"),
+                    .init(text: "空きが約 \(available) GiB なので、\(exportGiB) GiB の書き出しには不足する。", feedback: "この模擬値では必要量 \(exportGiB) GiB − 空き \(available) GiB = \(shortage) GiB の不足です。実端末の -h は丸め表示なので、正確な値と余裕も確認します。"),
+                    .init(text: "合計容量が100 GiBなので、書き出せる。", feedback: "合計容量はすでに使用中の領域も含みます。新しく使える領域は Avail です。"),
+                ],
+                correctIndex: 1
+            )
+        case .directories:
+            return nil
+        case .candidates:
+            return ScenarioReasoningQuestion(
+                prompt: "archive は比較した中で最大でした。古いログも2件見つかりました。この2件だけで書き出し容量の不足を解決できると判断できますか？",
+                choices: [
+                    .init(text: "archive が35 GiBなので、この2件で不足分を必ず確保できる。", feedback: "35 GiB はディレクトリ全体の使用量です。候補2件それぞれの容量はまだ測っていません。"),
+                    .init(text: "30日より古いログなので、すぐ削除できる。", feedback: "更新時刻は保存義務や削除の許可を示しません。必要な監査ログや使用中のログの可能性もあります。"),
+                    .init(text: "まだ判断できない。各ログの容量、保持方針、利用状況と削除許可を確認する。", feedback: "find で分かったのは候補名・種別・更新時刻だけです。2件の容量も保持方針も不明なので、削除や \(shortage) GiB の確保は断定できません。必要な証拠と許可を確認し、対応後は df で空きを再確認します。"),
+                ],
+                correctIndex: 2
+            )
+        }
+    }
+
     var simulatedOutput: String {
         switch stage {
         case .filesystem:
@@ -1252,7 +1282,7 @@ struct StorageTriagePractice: TypedPractice {
             return """
             learner@linux$ \(command)
             \(matches.joined(separator: "\n"))
-            [模擬確認] 条件に合う通常ファイルは \(matches.count) 件です。表示しただけで、削除はしていません。保存期間・所有者・利用状況を確認してから次の判断をします。
+            [模擬確認] 条件に合う通常ファイルは \(matches.count) 件です。表示しただけで、削除はしていません。
             """
         }
     }
@@ -1327,6 +1357,47 @@ struct ScenarioLesson {
     let finaleMessage: String
 }
 
+struct ScenarioReasoningQuestion {
+    struct Choice {
+        let text: String
+        let feedback: String
+    }
+    let prompt: String
+    let choices: [Choice]
+    let correctIndex: Int
+}
+
+/// A result-interpretation checkpoint, separate from command grading and XP.
+struct ScenarioReasoningProgress {
+    private(set) var selectedIndex: Int?
+    private(set) var revealed = false
+
+    mutating func select(_ index: Int, for question: ScenarioReasoningQuestion) {
+        guard !revealed, question.choices.indices.contains(index) else { return }
+        selectedIndex = index
+    }
+
+    mutating func reveal(for question: ScenarioReasoningQuestion) {
+        guard !revealed, let selectedIndex, question.choices.indices.contains(selectedIndex) else { return }
+        revealed = true
+    }
+
+    func feedback(for question: ScenarioReasoningQuestion) -> String? {
+        guard revealed, let selectedIndex, question.choices.indices.contains(selectedIndex) else { return nil }
+        return question.choices[selectedIndex].feedback
+    }
+
+    func canAdvance(for question: ScenarioReasoningQuestion?) -> Bool {
+        guard let question else { return true }
+        return revealed && selectedIndex == question.correctIndex && question.choices.indices.contains(question.correctIndex)
+    }
+
+    mutating func retry() {
+        selectedIndex = nil
+        revealed = false
+    }
+}
+
 struct ScenarioStep: Identifiable {
     let id = UUID()
     let prompt: String
@@ -1335,6 +1406,7 @@ struct ScenarioStep: Identifiable {
     let options: [CommandOption]
     let simulatedOutput: String
     var typedPractice: (any TypedPractice)? = nil
+    var reasoningQuestion: ScenarioReasoningQuestion? = nil
 }
 
 struct QuizLesson {

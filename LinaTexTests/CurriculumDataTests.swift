@@ -757,3 +757,58 @@ extension CurriculumDataTests {
         XCTAssertTrue(vacuum.question.contains("許可"))
     }
 }
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testStorageResultReasoningIsRevealedOnlyAfterChoiceAndRequiresCorrectJudgment() throws {
+        let lesson = try XCTUnwrap(comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons).first { $0.title == "ディスク容量の管理" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected storage scenario") }
+        XCTAssertTrue(scenario.setup.contains("10 GiB"))
+        XCTAssertEqual(scenario.steps.count, 3)
+        let first = try XCTUnwrap(scenario.steps[0].reasoningQuestion)
+        XCTAssertNil(scenario.steps[1].reasoningQuestion)
+        let final = try XCTUnwrap(scenario.steps[2].reasoningQuestion)
+        XCTAssertEqual(first.choices.count, 3)
+        XCTAssertEqual(final.choices.count, 3)
+        XCTAssertTrue(first.prompt.contains("10 GiB"))
+        XCTAssertTrue(first.choices[first.correctIndex].feedback.contains("10 GiB − 空き 8 GiB = 2 GiB"))
+        XCTAssertTrue(first.choices[0].feedback.contains("使用率だけでは"))
+        XCTAssertTrue(final.prompt.contains("2件"))
+        XCTAssertTrue(final.choices[0].feedback.contains("ディレクトリ全体"))
+        XCTAssertTrue(final.choices[1].feedback.contains("削除の許可"))
+        XCTAssertTrue(final.choices[final.correctIndex].feedback.contains("容量も保持方針も不明"))
+        XCTAssertTrue(final.choices[final.correctIndex].feedback.contains("証拠と許可"))
+        // The terminal supplies the observations; the reasoning explanation
+        // must not be pre-disclosed in the simulated command result.
+        XCTAssertFalse(scenario.steps[0].simulatedOutput.contains("2 GiB の不足"))
+        XCTAssertFalse(scenario.steps[2].simulatedOutput.contains("容量も保持方針も不明"))
+
+        for question in [first, final] {
+            var progress = ScenarioReasoningProgress()
+            XCTAssertFalse(progress.canAdvance(for: question))
+            XCTAssertNil(progress.feedback(for: question))
+            progress.reveal(for: question)
+            XCTAssertFalse(progress.revealed)
+            progress.select(-1, for: question)
+            XCTAssertNil(progress.selectedIndex)
+            let wrong = (question.correctIndex + 1) % question.choices.count
+            progress.select(wrong, for: question)
+            XCTAssertNil(progress.feedback(for: question))
+            XCTAssertFalse(progress.canAdvance(for: question))
+            progress.reveal(for: question)
+            XCTAssertEqual(progress.feedback(for: question), question.choices[wrong].feedback)
+            XCTAssertFalse(progress.canAdvance(for: question))
+            progress.select(question.correctIndex, for: question)
+            XCTAssertEqual(progress.selectedIndex, wrong, "Revealed answer cannot be changed without reconsidering")
+            progress.retry()
+            XCTAssertNil(progress.feedback(for: question))
+            progress.select(question.correctIndex, for: question)
+            XCTAssertFalse(progress.canAdvance(for: question), "Correct choice still needs explanation reveal")
+            progress.reveal(for: question)
+            XCTAssertTrue(progress.canAdvance(for: question))
+            XCTAssertEqual(progress.feedback(for: question), question.choices[question.correctIndex].feedback)
+        }
+        XCTAssertTrue(ScenarioReasoningProgress().canAdvance(for: nil), "Other scenario stages remain unchanged")
+    }
+}

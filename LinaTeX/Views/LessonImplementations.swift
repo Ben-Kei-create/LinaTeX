@@ -12,6 +12,7 @@ struct ScenarioLessonViewImpl: View {
     @State private var currentStepIndex = 0
     @State private var selectedArgument: String?
     @State private var isCompletingStep = false
+    @State private var reasoningProgress = ScenarioReasoningProgress()
     @FocusState private var commandFocused: Bool
 
     private var currentStep: ScenarioStep {
@@ -88,7 +89,9 @@ struct ScenarioLessonViewImpl: View {
                 isTypedInput: currentStep.typedPractice != nil
             )
 
-            if let practice = currentStep.typedPractice {
+            if vm.currentLessonState == .correct, let question = currentStep.reasoningQuestion {
+                reasoningCard(question)
+            } else if let practice = currentStep.typedPractice {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("コマンドを組み立てる")
                         .font(.headline)
@@ -163,6 +166,7 @@ struct ScenarioLessonViewImpl: View {
                         impact.impactOccurred()
                         let previous = vm.userInput
                         selectedArgument = nil
+                        reasoningProgress.retry()
                         vm.retry()
                         if currentStep.typedPractice != nil {
                             vm.userInput = previous
@@ -175,10 +179,13 @@ struct ScenarioLessonViewImpl: View {
                     PrimaryActionButton(
                         title: isLastStep ? finalCompleteLabel : "次の手順",
                         icon: isLastStep ? "checkmark.circle.fill" : "arrow.right.circle.fill",
-                        style: .success
+                        style: .success,
+                        disabled: !reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) || isCompletingStep
                     ) {
                         completeCurrentStep()
                     }
+                    .accessibilityIdentifier("scenario-next-step")
+                    .accessibilityHint(reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) ? "" : "先に結果の判断を選び、解説を確認してください")
                     .transition(.scale.combined(with: .opacity))
                 } else {
                     PrimaryActionButton(
@@ -202,6 +209,7 @@ struct ScenarioLessonViewImpl: View {
             vm.resetLesson()
             currentStepIndex = 0
             selectedArgument = nil
+            reasoningProgress.retry()
             isCompletingStep = false
         }
         .onDisappear {
@@ -209,8 +217,63 @@ struct ScenarioLessonViewImpl: View {
         }
     }
 
+    private func reasoningCard(_ question: ScenarioReasoningQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ProblemInstructionCard(title: "結果を考える", icon: "lightbulb", color: ModernTheme.secondary) {
+                Text(question.prompt)
+                    .font(ModernFont.bodyLarge)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(question.choices.indices, id: \.self) { index in
+                QuizChoiceButton(
+                    prefix: String(index + 1),
+                    text: question.choices[index].text,
+                    accentColor: course.level.modernColor,
+                    isSelected: reasoningProgress.selectedIndex == index,
+                    isCorrectAnswer: index == question.correctIndex,
+                    isAnswered: reasoningProgress.revealed,
+                    isDisabled: reasoningProgress.revealed
+                ) {
+                    reasoningProgress.select(index, for: question)
+                }
+                .accessibilityIdentifier("scenario-reasoning-choice-\(index)")
+            }
+            if let feedback = reasoningProgress.feedback(for: question) {
+                ProblemInstructionCard(
+                    title: reasoningProgress.canAdvance(for: question) ? "理由を確認" : "もう一度考える理由",
+                    icon: "text.bubble",
+                    color: course.level.modernColor
+                ) {
+                    Text(feedback)
+                        .font(ModernFont.bodyMedium)
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityIdentifier("scenario-reasoning-feedback")
+                if !reasoningProgress.canAdvance(for: question) {
+                    PrimaryActionButton(title: "もう一度考える", icon: "arrow.counterclockwise", style: .secondary) {
+                        reasoningProgress.retry()
+                    }
+                    .accessibilityIdentifier("scenario-reasoning-retry")
+                }
+            } else {
+                PrimaryActionButton(
+                    title: "理由を確認する",
+                    icon: "lightbulb",
+                    color: course.level.modernColor,
+                    disabled: reasoningProgress.selectedIndex == nil
+                ) {
+                    reasoningProgress.reveal(for: question)
+                }
+                .accessibilityIdentifier("scenario-reasoning-reveal")
+            }
+        }
+    }
+
     private func completeCurrentStep() {
-        guard !isCompletingStep else { return }
+        guard !isCompletingStep, vm.currentLessonState == .correct,
+              reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) else { return }
         isCompletingStep = true
         let impact = UINotificationFeedbackGenerator()
         impact.notificationOccurred(.success)
@@ -221,6 +284,7 @@ struct ScenarioLessonViewImpl: View {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                 currentStepIndex += 1
                 selectedArgument = nil
+                reasoningProgress.retry()
                 vm.nextStep()
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
