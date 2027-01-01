@@ -18,7 +18,11 @@ struct AdBannerView: View {
             Text("広告プレビュー")
                 .font(.caption)
                 .foregroundStyle(ModernTheme.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: 50)
+                // The SDK banner has a fixed 50-point height. Match it in
+                // previews even at the largest accessibility text setting.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
                 .background(ModernTheme.bgCard)
             #else
             RealAdBannerView()

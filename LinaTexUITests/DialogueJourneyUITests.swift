@@ -249,7 +249,7 @@ final class DialogueJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    private func finishStorageGuide(in app: XCUIApplication) {
+    private func finishStorageGuide(in app: XCUIApplication, maximumText: Bool) {
         tap(action("考えたので解説を見る", in: app), in: app)
         tap(action("次の会話へ", in: app), in: app)
         // The real three guide turns teach df, du and find on different targets.
@@ -257,7 +257,24 @@ final class DialogueJourneyUITests: XCTestCase {
             let reveal = action("理由を確認する", in: app)
             XCTAssertTrue(reveal.waitForExistence(timeout: 12))
             XCTAssertFalse(reveal.isEnabled)
-            tap(app.buttons["guide-choice-\(correct)"], in: app)
+            if maximumText {
+                let jump = app.buttons["guide-choice-jump"]
+                XCTAssertTrue(jump.waitForExistence(timeout: 12))
+                XCTAssertTrue(jump.isHittable)
+                jump.tap()
+                let firstChoice = app.buttons["guide-choice-0"]
+                let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: firstChoice)
+                let outcome = XCTWaiter.wait(for: [reachable], timeout: 20)
+                if outcome != .completed { capture("maximum-text-storage-guide-unreachable-choice", app: app) }
+                XCTAssertEqual(outcome, .completed, "The choice shortcut must make the actual first choice reachable")
+            }
+            let choice = app.buttons["guide-choice-\(correct)"]
+            tap(choice, in: app)
+            if maximumText {
+                let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true OR value == %@", "選択中"), object: choice)
+                XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed,
+                               "The actual intended guide choice must be selected")
+            }
             tap(reveal, in: app)
             tap(action(index == 2 ? "ガイドを終える" : "次の会話へ", in: app), in: app)
         }
@@ -297,7 +314,7 @@ final class DialogueJourneyUITests: XCTestCase {
     private func runStorageJourney(maximumText: Bool) {
         let app = launch(storage: true, maximumText: maximumText)
         let screenshotPrefix = maximumText ? "maximum-text-storage" : "storage"
-        finishStorageGuide(in: app)
+        finishStorageGuide(in: app, maximumText: maximumText)
         let reveal = app.buttons["scenario-reasoning-reveal"]
         let next = app.buttons["scenario-next-step"]
 

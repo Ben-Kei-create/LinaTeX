@@ -311,6 +311,7 @@ struct LessonLearningTabView: View {
                 if !turn.choices.isEmpty {
                     ForEach(turn.choices.indices, id: \.self) { index in
                         choiceRow(turn.choices[index], index: index, correct: turn.correctChoice)
+                            .id(index == 0 ? "guide-first-choice-anchor" : "guide-choice-anchor-\(index)")
                     }
                 }
                 if !progress.revealed {

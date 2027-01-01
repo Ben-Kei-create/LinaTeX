@@ -58,6 +58,14 @@ struct LessonView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var pinsGuideAction: Bool { dynamicTypeSize.isAccessibilitySize }
+    // At the largest text setting, permanent tabs and their explanatory
+    // text would consume most of the scroll viewport. Keep them in content.
+    private var usesInlineTabs: Bool { dynamicTypeSize == .accessibility5 }
+    private var needsGuideChoiceJump: Bool {
+        guard usesInlineTabs, !dialogueProgress.finished, !dialogueProgress.revealed else { return false }
+        let turns = LessonDialogue.turns(for: lesson)
+        return turns.indices.contains(dialogueProgress.index) && !turns[dialogueProgress.index].choices.isEmpty
+    }
     private var isTypedQuest: Bool {
         if case .quest(let quest) = lesson.content { return quest.typedPractice != nil }
         return false
@@ -206,6 +214,9 @@ struct LessonView: View {
                                     vm.resetLesson()
                                 }
                             }
+                            if usesInlineTabs && !isConceptOnly && !keyboardVisible {
+                                lessonTabFooter
+                            }
                         }
                         .padding(.vertical, 12)
                         .frame(maxWidth: 680)
@@ -226,8 +237,22 @@ struct LessonView: View {
                                     .background(ModernTheme.bgCard)
                                 }
                             } else {
-                                LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $dialogueProgress) {
-                                    selectedTab = .problem
+                                VStack(spacing: 4) {
+                                    if needsGuideChoiceJump {
+                                        Button {
+                                            scroll.scrollTo("guide-first-choice-anchor", anchor: .center)
+                                        } label: {
+                                            Label("選択肢へ", systemImage: "arrow.down.to.line")
+                                                .font(.subheadline.weight(.semibold))
+                                                .frame(maxWidth: .infinity, minHeight: 44)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .tint(course.level.modernColor)
+                                        .accessibilityIdentifier("guide-choice-jump")
+                                    }
+                                    LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $dialogueProgress) {
+                                        selectedTab = .problem
+                                    }
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 5)
@@ -299,45 +324,12 @@ struct LessonView: View {
                 // reserve the keyboard viewport for the actual exercise, then
                 // restore normal tab navigation and the ad when editing ends.
                 if !keyboardVisible {
-                VStack(spacing: 0) {
-                    if !isConceptOnly {
-                        HStack(spacing: 8) {
-                            TabSelectorButton(
-                                icon: "bubble.left.and.bubble.right.fill", label: "ガイド",
-                                isSelected: selectedTab == .learning,
-                                color: course.level.modernColor
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .learning }
-                            }
-                            .accessibilityIdentifier("lesson-footer-guide")
-                            TabSelectorButton(
-                                icon: "terminal", label: "実践",
-                                isSelected: selectedTab == .problem,
-                                color: course.level.modernColor
-                            ) {
-                                guard canPractice else { return }
-                                withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .problem }
-                            }
-                            .disabled(!canPractice)
-                            .opacity(canPractice ? 1 : 0.52)
-                            .accessibilityHint(canPractice ? "実践に進みます" : "先にガイドを終えると実践に進めます")
+                    VStack(spacing: 0) {
+                        if !isConceptOnly && !usesInlineTabs {
+                            lessonTabFooter
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                        .padding(.bottom, 6)
-                        .background(ModernTheme.bgCard.opacity(0.85))
-                        .overlay(Rectangle().fill(ModernTheme.border).frame(height: 1), alignment: .top)
-                        if !canPractice {
-                            Text("ガイドで考え方を整理すると実践が開きます")
-                                .font(.caption)
-                                .foregroundStyle(ModernTheme.textSecondary)
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 6)
-                        }
+                        AdBannerView()
                     }
-
-                    AdBannerView()
-                }
                 }
             }
         }
@@ -357,6 +349,44 @@ struct LessonView: View {
         }
         .onDisappear { vm.isReviewMode = false }
     }
+    private var lessonTabFooter: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                TabSelectorButton(
+                    icon: "bubble.left.and.bubble.right.fill", label: "ガイド",
+                    isSelected: selectedTab == .learning,
+                    color: course.level.modernColor
+                ) {
+                    withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .learning }
+                }
+                .accessibilityIdentifier("lesson-footer-guide")
+                TabSelectorButton(
+                    icon: "terminal", label: "実践",
+                    isSelected: selectedTab == .problem,
+                    color: course.level.modernColor
+                ) {
+                    guard canPractice else { return }
+                    withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .problem }
+                }
+                .disabled(!canPractice)
+                .opacity(canPractice ? 1 : 0.52)
+                .accessibilityHint(canPractice ? "実践に進みます" : "先にガイドを終えると実践に進めます")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(ModernTheme.bgCard.opacity(0.85))
+            .overlay(Rectangle().fill(ModernTheme.border).frame(height: 1), alignment: .top)
+            if !canPractice {
+                Text("ガイドで考え方を整理すると実践が開きます")
+                    .font(.caption)
+                    .foregroundStyle(ModernTheme.textSecondary)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+            }
+        }
+    }
+
 }
 
 // MARK: - Color Extensions
