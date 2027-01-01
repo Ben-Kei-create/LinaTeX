@@ -1,9 +1,11 @@
 import XCTest
 
 final class DialogueJourneyUITests: XCTestCase {
+    private var maximumTextJourney = false
     @MainActor
     private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
+        maximumTextJourney = maximumText
         let app = XCUIApplication()
         app.launchEnvironment["LINATEX_UI_TEST_SUITE"] = "LinaTeX-UITest-" + UUID().uuidString
         if maximumText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "maximum" }
@@ -30,18 +32,36 @@ final class DialogueJourneyUITests: XCTestCase {
         for attempt in 0..<24 {
             if element.exists && element.isHittable { return }
             let before = element.exists ? element.frame.midY : nil
-            let center = scroll.frame.midY
+            let frame = scroll.frame
+            // UIAccessibility reports the ScrollView's geometric frame, which
+            // can include the pinned safe-area controls. Drag inside the actual
+            // exposed content instead of starting the gesture on the footer.
+            var bottom = frame.maxY
+            if maximumTextJourney {
+                for id in ["guide-choice-jump", "guide-action-理由を確認する",
+                           "guide-action-考えたので解説を見る", "guide-action-次の会話へ",
+                           "guide-action-ガイドを終える", "guide-action-実践へ進む",
+                           "scenario-jump"] {
+                    let pinned = app.buttons[id]
+                    if pinned.exists, pinned.frame.minY > frame.minY {
+                        bottom = min(bottom, pinned.frame.minY)
+                    }
+                }
+            }
+            let usableHeight = bottom - frame.minY
+            XCTAssertGreaterThan(usableHeight, 50, "Lesson content must have usable scroll area", file: file, line: line)
+            let center = frame.minY + usableHeight / 2
             let moveDown = before.map { $0 >= center } ?? true
             let x = lanes[lane]
-            let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.80))
-            let high = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.20))
+            let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (usableHeight * 0.80) / frame.height))
+            let high = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (usableHeight * 0.20) / frame.height))
             if moveDown {
                 low.press(forDuration: 0.05, thenDragTo: high)
             } else {
                 high.press(forDuration: 0.05, thenDragTo: low)
             }
             let after = element.exists ? element.frame.midY : nil
-            print("Scroll reachability attempt \(attempt + 1): lane=\(x), before=\(String(describing: before)), after=\(String(describing: after)), viewport=\(scroll.frame)")
+            print("Scroll reachability attempt \(attempt + 1): lane=\(x), before=\(String(describing: before)), after=\(String(describing: after)), viewport=\(scroll.frame), usableBottom=\(bottom)")
             if let before, let after, abs(after - before) < 8 {
                 lane = (lane + 1) % lanes.count
             }
