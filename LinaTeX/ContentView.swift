@@ -62,6 +62,12 @@ struct LessonView: View {
         if case .quest(let quest) = lesson.content { return quest.typedPractice != nil }
         return false
     }
+    private var isTypedScenario: Bool {
+        if case .scenario(let scenario) = lesson.content {
+            return !scenario.steps.isEmpty && scenario.steps.allSatisfy { $0.typedPractice != nil }
+        }
+        return false
+    }
 
     private var canPractice: Bool {
         dialogueProgress.finished || vm.isLessonCompleted(lesson) || vm.isReviewMode
@@ -241,6 +247,29 @@ struct LessonView: View {
                             .buttonStyle(.bordered)
                             .tint(course.level.modernColor)
                             .accessibilityIdentifier("practice-jump")
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 4)
+                            .background(ModernTheme.bgCard)
+                        } else if pinsGuideAction && isTypedScenario && selectedTab == .problem && !keyboardVisible {
+                            Button {
+                                let target: String
+                                switch vm.currentLessonState {
+                                case .waiting:
+                                    target = "scenario-input-anchor"
+                                case .correct:
+                                    target = "scenario-correct-anchor"
+                                case .wrong, .completed:
+                                    target = "scenario-action-anchor"
+                                }
+                                scroll.scrollTo(target, anchor: .center)
+                            } label: {
+                                Label(vm.currentLessonState == .waiting ? "入力欄へ" : "次の操作へ", systemImage: "arrow.down.to.line")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(course.level.modernColor)
+                            .accessibilityIdentifier("scenario-jump")
                             .padding(.horizontal, 16)
                             .padding(.vertical, 4)
                             .background(ModernTheme.bgCard)

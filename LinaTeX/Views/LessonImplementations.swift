@@ -117,6 +117,7 @@ struct ScenarioLessonViewImpl: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(ModernTheme.border))
                         .accessibilityLabel("シナリオ実践コマンド入力")
                         .accessibilityIdentifier("scenario-command")
+                        .id("scenario-input-anchor")
                     DisclosureGroup("ヒントを見る") {
                         Text(currentStep.hint)
                             .font(.subheadline)
@@ -187,6 +188,7 @@ struct ScenarioLessonViewImpl: View {
                         completeCurrentStep()
                     }
                     .accessibilityIdentifier("scenario-next-step")
+                    .id(currentStep.reasoningQuestion == nil ? "scenario-correct-anchor" : "scenario-next-anchor")
                     .accessibilityHint(reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) ? "" : "先に結果の判断を選び、解説を確認してください")
                     .transition(.scale.combined(with: .opacity))
                 } else {
@@ -205,6 +207,7 @@ struct ScenarioLessonViewImpl: View {
                     .accessibilityIdentifier("scenario-run")
                 }
             }
+            .id("scenario-action-anchor")
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, 20)
@@ -241,6 +244,7 @@ struct ScenarioLessonViewImpl: View {
                     reasoningProgress.select(index, for: question)
                 }
                 .accessibilityIdentifier("scenario-reasoning-choice-\(index)")
+                .id(index == 0 ? "scenario-correct-anchor" : "scenario-choice-\(index)")
             }
             if let feedback = reasoningProgress.feedback(for: question) {
                 ProblemInstructionCard(

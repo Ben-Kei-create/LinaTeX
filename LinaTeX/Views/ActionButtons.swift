@@ -301,6 +301,7 @@ struct QuizChoiceButton: View {
     let isAnswered: Bool
     let isDisabled: Bool
     let action: () -> Void
+    @ScaledMetric(relativeTo: .caption) private var prefixSize: CGFloat = 28
 
     private var borderColor: Color {
         if isAnswered && isCorrectAnswer { return ModernTheme.success }
@@ -310,10 +311,10 @@ struct QuizChoiceButton: View {
     }
 
     private var fillColor: Color {
-        if isAnswered && isCorrectAnswer { return ModernTheme.successSoft.opacity(0.55) }
-        if isAnswered && isSelected { return ModernTheme.dangerSoft.opacity(0.55) }
+        if isAnswered && isCorrectAnswer { return ModernTheme.successSoft }
+        if isAnswered && isSelected { return ModernTheme.dangerSoft }
         if isSelected { return accentColor.opacity(0.06) }
-        return ModernTheme.bgSubtle
+        return isAnswered ? ModernTheme.bgCard : ModernTheme.bgSubtle
     }
 
     private var prefixColor: Color {
@@ -323,13 +324,12 @@ struct QuizChoiceButton: View {
         return ModernTheme.textTertiary
     }
 
-    var body: some View {
-        Button(action: action) {
+    private var row: some View {
             HStack(alignment: .center, spacing: 10) {
                 Text(prefix)
                     .font(ModernFont.labelMedium)
                     .foregroundColor(prefixColor)
-                    .frame(width: 28, height: 28)
+                    .frame(width: prefixSize, height: prefixSize)
                     .background(Circle().fill(prefixColor.opacity(0.12)))
 
                 Text(text)
@@ -344,10 +344,12 @@ struct QuizChoiceButton: View {
                     Image(systemName: isCorrectAnswer ? "checkmark.circle.fill" : (isSelected ? "xmark.circle.fill" : "circle"))
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(isCorrectAnswer ? ModernTheme.success : (isSelected ? ModernTheme.danger : ModernTheme.textMuted))
+                    .accessibilityHidden(true)
                 } else {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(isSelected ? accentColor : ModernTheme.textTertiary)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(minHeight: 48)
@@ -362,10 +364,27 @@ struct QuizChoiceButton: View {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(borderColor, lineWidth: isSelected || (isAnswered && isCorrectAnswer) ? 1.2 : 0.5)
             )
+            .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        if isAnswered {
+            // Revealed answers are reference material. Keep their contrast
+            // and meaning instead of the system's dimmed disabled button style.
+            row
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(prefix)。\(text)")
+                .accessibilityValue(isCorrectAnswer ? "正しい選択肢" : isSelected ? "選んだ選択肢、今回は不正解" : "ほかの選択肢")
+        } else {
+            Button(action: action) {
+                row
+            }
+            .buttonStyle(.plain)
+            .disabled(isDisabled)
+            .opacity(isDisabled ? 0.55 : 1)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityValue(isSelected ? "選択中" : "未選択")
         }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled && !isAnswered ? 0.55 : 1)
     }
 }
 

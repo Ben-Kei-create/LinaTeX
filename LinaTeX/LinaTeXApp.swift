@@ -22,10 +22,20 @@ struct LinaTeXApp: App {
         #endif
     }
 
+    private var useMaximumTestText: Bool {
+        #if DEBUG
+        return isUITest && ProcessInfo.processInfo.environment["LINATEX_UI_TEST_LARGE_TEXT"] == "maximum"
+        #else
+        return false
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             if isUITest {
-                if useLargeTestText {
+                if useMaximumTestText {
+                    ContentView().environment(\.dynamicTypeSize, .accessibility5)
+                } else if useLargeTestText {
                     ContentView().environment(\.dynamicTypeSize, .accessibility3)
                 } else {
                     ContentView()

@@ -2,11 +2,12 @@ import XCTest
 
 final class DialogueJourneyUITests: XCTestCase {
     @MainActor
-    private func launch(largeText: Bool = false, storage: Bool = false) -> XCUIApplication {
+    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["LINATEX_UI_TEST_SUITE"] = "LinaTeX-UITest-" + UUID().uuidString
-        if largeText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "1" }
+        if maximumText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "maximum" }
+        else if largeText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "1" }
         if storage { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "storage" }
         app.launch()
         return app
@@ -210,13 +211,40 @@ final class DialogueJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    private func enterScenarioCommand(_ command: String, in app: XCUIApplication) {
+    private func jumpToScenarioControl(_ target: XCUIElement, in app: XCUIApplication) {
+        let jump = app.buttons["scenario-jump"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 12))
+        XCTAssertTrue(jump.isHittable)
+        jump.tap()
+        let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: target)
+        let outcome = XCTWaiter.wait(for: [reachable], timeout: 20)
+        if outcome != .completed { capture("maximum-text-storage-unreachable-jump", app: app) }
+        XCTAssertEqual(outcome, .completed, "Maximum-text shortcut must reveal the actual control")
+    }
+
+    @MainActor
+    private func expectRevealedChoice(_ index: Int, value: String, in app: XCUIApplication) {
+        let row = app.descendants(matching: .any)["scenario-reasoning-choice-\(index)"].firstMatch
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value == %@", value), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [expected], timeout: 15), .completed,
+                       "Revealed choice must expose its result in text to VoiceOver")
+        XCTAssertFalse(app.buttons["scenario-reasoning-choice-\(index)"].exists,
+                       "Revealed answers are reference rows, not tappable controls")
+    }
+
+    @MainActor
+    private func enterScenarioCommand(_ command: String, in app: XCUIApplication, maximumText: Bool, screenshotPrefix: String) {
         let field = app.textFields["scenario-command"]
+        if maximumText { jumpToScenarioControl(field, in: app) }
         tap(field, in: app)
         let initialValue = field.value as? String ?? ""
         XCTAssertTrue(initialValue.isEmpty || initialValue == "コマンドを入力",
                       "Each step must start with an empty command, got \(initialValue)")
         field.typeText(command)
+        if maximumText && command.hasPrefix("df ") {
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+            capture(screenshotPrefix + "-keyboard", app: app)
+        }
         field.typeText("\n")
     }
 
@@ -257,40 +285,56 @@ final class DialogueJourneyUITests: XCTestCase {
 
     @MainActor
     func testStorageScenarioRequiresEvidenceBeforeFinishing() {
-        let app = launch(storage: true)
+        runStorageJourney(maximumText: false)
+    }
+
+    @MainActor
+    func testMaximumTextStorageScenarioRequiresEvidenceBeforeFinishing() {
+        runStorageJourney(maximumText: true)
+    }
+
+    @MainActor
+    private func runStorageJourney(maximumText: Bool) {
+        let app = launch(storage: true, maximumText: maximumText)
+        let screenshotPrefix = maximumText ? "maximum-text-storage" : "storage"
         finishStorageGuide(in: app)
         let reveal = app.buttons["scenario-reasoning-reveal"]
         let next = app.buttons["scenario-next-step"]
 
-        enterScenarioCommand("df -h /home/learner", in: app)
+        enterScenarioCommand("df -h /home/learner", in: app, maximumText: maximumText, screenshotPrefix: screenshotPrefix)
         expectResult("100G 92G 8G 92%", in: app)
         assertReasoningLocked(in: app)
+        if maximumText { jumpToScenarioControl(app.buttons["scenario-reasoning-choice-0"], in: app) }
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "2 GiB の不足です")).firstMatch.exists)
         tap(app.buttons["scenario-reasoning-choice-0"], in: app)
         XCTAssertFalse(next.isEnabled)
         tap(reveal, in: app)
         expectReasoningFeedback("使用率だけでは必要な容量との差は分かりません", in: app)
+        expectRevealedChoice(0, value: "選んだ選択肢、今回は不正解", in: app)
+        expectRevealedChoice(1, value: "正しい選択肢", in: app)
         XCTAssertFalse(next.isEnabled, "Incorrect reasoning cannot advance")
-        capture("storage-df-reconsider", app: app)
+        capture(screenshotPrefix + "-df-reconsider", app: app)
         tap(app.buttons["scenario-reasoning-retry"], in: app)
         assertReasoningLocked(in: app)
         tap(app.buttons["scenario-reasoning-choice-1"], in: app)
         XCTAssertFalse(next.isEnabled, "A correct selection must still be explained")
         tap(reveal, in: app)
         expectReasoningFeedback("10 GiB − 空き 8 GiB = 2 GiB", in: app)
-        capture("storage-df-evidence", app: app)
+        capture(screenshotPrefix + "-df-evidence", app: app)
         tap(next, in: app)
 
-        enterScenarioCommand("du -sh downloads projects archive", in: app)
+        enterScenarioCommand("du -sh downloads projects archive", in: app, maximumText: maximumText, screenshotPrefix: screenshotPrefix)
         expectResult("archive が最大", in: app)
         XCTAssertFalse(reveal.exists, "The directory comparison has no additional reasoning gate")
+        if maximumText { jumpToScenarioControl(next, in: app) }
         tap(next, in: app)
 
-        enterScenarioCommand("find archive -type f -name '*.log' -mtime +30", in: app)
+        enterScenarioCommand("find archive -type f -name '*.log' -mtime +30", in: app, maximumText: maximumText, screenshotPrefix: screenshotPrefix)
         expectResult("archive/old/review.log", in: app)
         expectResult("archive/session.log", in: app)
         expectResult("削除はしていません", in: app)
         assertReasoningLocked(in: app)
+        if maximumText { jumpToScenarioControl(app.buttons["scenario-reasoning-choice-0"], in: app) }
         tap(app.buttons["scenario-reasoning-choice-1"], in: app)
         tap(reveal, in: app)
         expectReasoningFeedback("更新時刻は保存義務や削除の許可を示しません", in: app)
@@ -301,7 +345,7 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertFalse(next.isEnabled)
         tap(reveal, in: app)
         expectReasoningFeedback("2件の容量も保持方針も不明", in: app)
-        capture("storage-final-evidence", app: app)
+        capture(screenshotPrefix + "-final-evidence", app: app)
         tap(next, in: app)
 
         let courseBack = app.buttons["コース一覧に戻る"]
@@ -314,6 +358,6 @@ final class DialogueJourneyUITests: XCTestCase {
         let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "190 XP", "190 XP"), object: xp)
         XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
                        "Only three command successes (90 XP) and the completion (100 XP) should earn XP")
-        capture("storage-completed-home-xp", app: app)
+        capture(screenshotPrefix + "-completed-home-xp", app: app)
     }
 }
