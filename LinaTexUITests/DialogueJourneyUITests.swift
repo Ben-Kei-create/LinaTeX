@@ -2,11 +2,12 @@ import XCTest
 
 final class DialogueJourneyUITests: XCTestCase {
     @MainActor
-    private func launch(largeText: Bool = false) -> XCUIApplication {
+    private func launch(largeText: Bool = false, storage: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["LINATEX_UI_TEST_SUITE"] = "LinaTeX-UITest-" + UUID().uuidString
         if largeText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "1" }
+        if storage { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "storage" }
         app.launch()
         return app
     }
@@ -178,5 +179,113 @@ final class DialogueJourneyUITests: XCTestCase {
         tap(app.buttons["practice-retry"], in: app)
         XCTAssertEqual(field.value as? String, "cp")
         capture("large-text-retry", app: app)
+    }
+
+    @MainActor
+    private func enterScenarioCommand(_ command: String, in app: XCUIApplication) {
+        let field = app.textFields["scenario-command"]
+        tap(field, in: app)
+        let initialValue = field.value as? String ?? ""
+        XCTAssertTrue(initialValue.isEmpty || initialValue == "コマンドを入力",
+                      "Each step must start with an empty command, got \(initialValue)")
+        field.typeText(command)
+        field.typeText("\n")
+    }
+
+    @MainActor
+    private func finishStorageGuide(in app: XCUIApplication) {
+        tap(action("考えたので解説を見る", in: app), in: app)
+        tap(action("次の会話へ", in: app), in: app)
+        // The real three guide turns teach df, du and find on different targets.
+        for (index, correct) in [0, 1, 2].enumerated() {
+            let reveal = action("理由を確認する", in: app)
+            XCTAssertTrue(reveal.waitForExistence(timeout: 12))
+            XCTAssertFalse(reveal.isEnabled)
+            tap(app.buttons["guide-choice-\(correct)"], in: app)
+            tap(reveal, in: app)
+            tap(action(index == 2 ? "ガイドを終える" : "次の会話へ", in: app), in: app)
+        }
+        tap(action("実践へ進む", in: app), in: app)
+    }
+
+    @MainActor
+    private func assertReasoningLocked(in app: XCUIApplication) {
+        let reveal = app.buttons["scenario-reasoning-reveal"]
+        let next = app.buttons["scenario-next-step"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 12))
+        XCTAssertFalse(reveal.isEnabled, "A judgment is required before explanation")
+        XCTAssertTrue(next.exists)
+        XCTAssertFalse(next.isEnabled, "Command success alone cannot advance this checkpoint")
+        XCTAssertFalse(app.descendants(matching: .any)["scenario-reasoning-feedback"].firstMatch.exists,
+                       "The explanation must not appear before a judgment")
+    }
+
+    @MainActor
+    private func expectReasoningFeedback(_ fragment: String, in app: XCUIApplication) {
+        let feedback = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", fragment)).firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 20), "Missing explanation: \(fragment)")
+        scrollTo(feedback, in: app)
+    }
+
+    @MainActor
+    func testStorageScenarioRequiresEvidenceBeforeFinishing() {
+        let app = launch(storage: true)
+        finishStorageGuide(in: app)
+        let reveal = app.buttons["scenario-reasoning-reveal"]
+        let next = app.buttons["scenario-next-step"]
+
+        enterScenarioCommand("df -h /home/learner", in: app)
+        expectResult("100G 92G 8G 92%", in: app)
+        assertReasoningLocked(in: app)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "2 GiB の不足です")).firstMatch.exists)
+        tap(app.buttons["scenario-reasoning-choice-0"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("使用率だけでは必要な容量との差は分かりません", in: app)
+        XCTAssertFalse(next.isEnabled, "Incorrect reasoning cannot advance")
+        capture("storage-df-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-1"], in: app)
+        XCTAssertFalse(next.isEnabled, "A correct selection must still be explained")
+        tap(reveal, in: app)
+        expectReasoningFeedback("10 GiB − 空き 8 GiB = 2 GiB", in: app)
+        capture("storage-df-evidence", app: app)
+        tap(next, in: app)
+
+        enterScenarioCommand("du -sh downloads projects archive", in: app)
+        expectResult("archive が最大", in: app)
+        XCTAssertFalse(reveal.exists, "The directory comparison has no additional reasoning gate")
+        tap(next, in: app)
+
+        enterScenarioCommand("find archive -type f -name '*.log' -mtime +30", in: app)
+        expectResult("archive/old/review.log", in: app)
+        expectResult("archive/session.log", in: app)
+        expectResult("削除はしていません", in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-1"], in: app)
+        tap(reveal, in: app)
+        expectReasoningFeedback("更新時刻は保存義務や削除の許可を示しません", in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-2"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("2件の容量も保持方針も不明", in: app)
+        capture("storage-final-evidence", app: app)
+        tap(next, in: app)
+
+        let courseBack = app.buttons["コース一覧に戻る"]
+        XCTAssertTrue(courseBack.waitForExistence(timeout: 12))
+        RunLoop.current.run(until: Date().addingTimeInterval(2.6))
+        XCTAssertTrue(courseBack.exists)
+        XCTAssertFalse(next.exists)
+        courseBack.tap()
+        let xp = app.descendants(matching: .any)["home-xp-stat"].firstMatch
+        let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "190 XP", "190 XP"), object: xp)
+        XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
+                       "Only three command successes (90 XP) and the completion (100 XP) should earn XP")
+        capture("storage-completed-home-xp", app: app)
     }
 }

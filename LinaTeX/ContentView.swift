@@ -10,8 +10,10 @@ struct ContentView: View {
         #if DEBUG
         // UI tests start on a real curriculum screen with their own defaults suite.
         if ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SUITE"]?.hasPrefix("LinaTeX-UITest-") == true {
+            let title = ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SCENARIO"] == "storage"
+                ? "ディスク容量の管理" : "cp - ファイル複製クエスト"
             for course in model.courses {
-                if let lesson = course.chapters.flatMap(\.lessons).first(where: { $0.title == "cp - ファイル複製クエスト" }) {
+                if let lesson = course.chapters.flatMap(\.lessons).first(where: { $0.title == title }) {
                     model.navigationPath = [.courseDetail(course), .lesson(lesson, course)]
                     break
                 }

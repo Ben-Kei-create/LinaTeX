@@ -116,6 +116,7 @@ struct ScenarioLessonViewImpl: View {
                         .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(ModernTheme.border))
                         .accessibilityLabel("シナリオ実践コマンド入力")
+                        .accessibilityIdentifier("scenario-command")
                     DisclosureGroup("ヒントを見る") {
                         Text(currentStep.hint)
                             .font(.subheadline)
@@ -123,7 +124,7 @@ struct ScenarioLessonViewImpl: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 8)
                     }
-                    Text("模擬ログのみを利用します。実際の端末やファイルは操作しません。")
+                    Text("教材内の模擬実行です。実際の端末やファイルは操作しません。")
                         .font(.caption)
                         .foregroundColor(ModernTheme.textSecondary)
                 }
@@ -173,6 +174,7 @@ struct ScenarioLessonViewImpl: View {
                             commandFocused = true
                         }
                     }
+                    .accessibilityIdentifier("scenario-retry")
                 }
 
                 if vm.currentLessonState == .correct {
@@ -200,6 +202,7 @@ struct ScenarioLessonViewImpl: View {
                         commandFocused = false
                         vm.executeScenarioStep(currentStep, enteredCommand: terminalInput)
                     }
+                    .accessibilityIdentifier("scenario-run")
                 }
             }
         }

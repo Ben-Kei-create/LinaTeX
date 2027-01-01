@@ -126,6 +126,7 @@ struct HomeView: View {
 
     private var xpStat: some View {
         stat(label: "獲得ポイント", value: "\(vm.totalXP) XP", icon: "star")
+            .accessibilityIdentifier("home-xp-stat")
     }
 
     private var accuracyStat: some View {
