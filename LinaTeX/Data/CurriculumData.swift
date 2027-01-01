@@ -756,16 +756,17 @@ let standardCourse = Course(
                     emoji: "📊",
                     estimatedMinutes: 14,
                     content: .scenario(ScenarioLesson(
-                        setup: "模擬サーバーの application.log から、エラーを見つけて件数を調べます。元のログは変更しません。",
-                        goal: "grep と パイプを使ったログ解析",
+                        setup: "模擬サーバーの application.log について、担当者からエラー記録の状況を報告してほしいと頼まれました。ログを読み、予想し、結果から何を報告できるかを判断しましょう。元のログは変更しません。",
+                        goal: "grep とパイプで一致行数を調べ、障害件数や復旧状況と区別して報告する",
                         steps: [
                             ScenarioStep(
-                                prompt: "まず短い application.log の全文を表示してください。何行がエラーか予想しながら読みましょう。",
+                                prompt: "まず短い application.log の全文を表示してください。ERROR を含む行が何行あるか予想しながら読みましょう。",
                                 hint: "cat の後にログのファイル名を指定します。",
                                 answer: logReadPractice.command,
                                 options: [],
                                 simulatedOutput: logReadPractice.simulatedOutput,
-                                typedPractice: logReadPractice
+                                typedPractice: logReadPractice,
+                                reasoningQuestion: logReadPractice.reasoningQuestion
                             ),
                             ScenarioStep(
                                 prompt: "今見たログから ERROR の行だけを取り出します。cat の出力を | で grep に渡してください。",
@@ -781,10 +782,11 @@ let standardCourse = Course(
                                 answer: logCountPractice.command,
                                 options: [],
                                 simulatedOutput: logCountPractice.simulatedOutput,
-                                typedPractice: logCountPractice
+                                typedPractice: logCountPractice,
+                                reasoningQuestion: logCountPractice.reasoningQuestion
                             ),
                         ],
-                        finaleMessage: "✅ ログを読み、必要な行に絞り、件数まで確認しました"
+                        finaleMessage: "✅ ログを読み、一致行数と報告できる範囲を確認しました"
                     ))
                 ),
                 Lesson(

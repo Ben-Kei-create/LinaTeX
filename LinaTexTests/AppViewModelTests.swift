@@ -210,7 +210,11 @@ extension AppViewModelTests {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let vm = AppViewModel(store: ProgressStore(defaults: defaults))
-        let lesson = try XCTUnwrap(comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons).first { $0.title == "ログ解析の実務シナリオ" })
+        let course = try XCTUnwrap(vm.courses.first { course in
+            course.chapters.flatMap(\.lessons).contains { $0.title == "ログ解析の実務シナリオ" }
+        })
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "ログ解析の実務シナリオ" })
+        vm.navigationPath = [.courseDetail(course), .lesson(lesson, course)]
         guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected scenario") }
         let wrongs = ["cat", "grep ERROR application.log", "cat application.log | wc -l"]
         let corrects = ["cat application.log", "cat application.log|grep ERROR", "grep ERROR application.log | wc -l"]
@@ -229,10 +233,27 @@ extension AppViewModelTests {
             XCTAssertEqual(vm.totalXP, startXP + 30)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: corrects[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
+            var reasoning = ScenarioReasoningProgress()
+            let earnedXP = vm.totalXP
+            if let question = step.reasoningQuestion {
+                XCTAssertFalse(reasoning.canAdvance(for: question))
+                reasoning.select(0, for: question)
+                reasoning.reveal(for: question)
+                XCTAssertFalse(reasoning.canAdvance(for: question))
+                XCTAssertFalse(vm.isLessonCompleted(lesson))
+                reasoning.retry()
+                reasoning.select(question.correctIndex, for: question)
+                XCTAssertFalse(reasoning.canAdvance(for: question))
+                reasoning.reveal(for: question)
+            }
+            XCTAssertTrue(reasoning.canAdvance(for: step.reasoningQuestion))
+            XCTAssertEqual(vm.totalXP, earnedXP)
             if index < scenario.steps.count - 1 { vm.nextStep() }
         }
-        vm.completeLesson(lesson)
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
         XCTAssertTrue(vm.isLessonCompleted(lesson))
+        XCTAssertEqual(vm.totalXP, 190)
+        XCTAssertEqual(vm.navigationPath, [.courseDetail(course)])
         vm.resetLesson()
 
         let legacySteps = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons).flatMap { item -> [ScenarioStep] in

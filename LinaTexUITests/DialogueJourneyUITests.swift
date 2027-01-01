@@ -396,5 +396,11 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
                        "Only three command successes (90 XP) and the completion (100 XP) should earn XP")
         capture(screenshotPrefix + "-completed-home-xp", app: app)
+        if maximumText {
+            // The score must not merely exist far below the initial viewport.
+            let visibleXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: xp)
+            XCTAssertEqual(XCTWaiter.wait(for: [visibleXP], timeout: 10), .completed,
+                           "Maximum-text home should expose the actual score without a scroll after completion")
+        }
     }
 }

@@ -18,8 +18,17 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     identity
-                    nextLesson
-                    progressSummary
+                    if dynamicTypeSize == .accessibility5 {
+                        // The completed lesson's reward should be visible near
+                        // the top even when the next lesson title spans many lines.
+                        maximumTextProgressOverview
+                        nextLesson
+                        maximumTextProgressDetails
+                        tagline
+                    } else {
+                        nextLesson
+                        progressSummary
+                    }
                     toolkit
                     courseList
                 }
@@ -38,21 +47,34 @@ struct HomeView: View {
 
     private var identity: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 10) {
-                Image(systemName: "terminal.fill")
-                    .font(.system(.title2, design: .monospaced).weight(.bold))
-                    .foregroundColor(ModernTheme.primary)
-                    .accessibilityHidden(true)
+            if dynamicTypeSize == .accessibility5 {
+                // The wordmark is decorative branding, not lesson content.
+                // Keep the whole name readable without the competing icon.
                 Text("LinaTeX")
-                    .font(.system(.largeTitle, design: .monospaced).weight(.heavy))
+                    .font(.system(.title, design: .monospaced).weight(.heavy))
                     .foregroundColor(ModernTheme.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "terminal.fill")
+                        .font(.system(.title2, design: .monospaced).weight(.bold))
+                        .foregroundColor(ModernTheme.primary)
+                        .accessibilityHidden(true)
+                    Text("LinaTeX")
+                        .font(.system(.largeTitle, design: .monospaced).weight(.heavy))
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                }
+                tagline
             }
-            Text("Linuxを、手を動かしながら学ぶ。")
-                .font(.subheadline)
-                .foregroundColor(ModernTheme.textSecondary)
         }
+    }
+
+    private var tagline: some View {
+        Text("Linuxを、手を動かしながら学ぶ。")
+            .font(.subheadline)
+            .foregroundColor(ModernTheme.textSecondary)
     }
 
     private var nextLesson: some View {
@@ -111,6 +133,45 @@ struct HomeView: View {
                     xpStat
                     accuracyStat
                 }
+            }
+        }
+        .modernCard(padding: 18, cornerRadius: 16)
+    }
+
+    private var maximumTextProgressOverview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("学習の進捗")
+                .font(.headline)
+                .foregroundColor(ModernTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            xpStat
+            Divider().overlay(ModernTheme.borderLight)
+            Text("\(totalCompleted) / \(totalLessons) レッスン完了")
+                .font(.subheadline)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(Int(totalProgress * 100))%")
+                .font(.title2.monospacedDigit().weight(.bold))
+                .foregroundColor(ModernTheme.primary)
+            ProgressBarView(progress: totalProgress, height: 6)
+        }
+        .modernCard(padding: 18, cornerRadius: 16)
+    }
+
+    private var maximumTextProgressDetails: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("学習の記録")
+                .font(.headline)
+                .foregroundColor(ModernTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            streakStat
+            todayStat
+            accuracyStat
+            if vm.legacyCompletionCount > 0 {
+                Text("以前の学習記録 \(vm.legacyCompletionCount)件は保持しています。旧版のIDのため単元への対応ができません。")
+                    .font(.caption)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .modernCard(padding: 18, cornerRadius: 16)

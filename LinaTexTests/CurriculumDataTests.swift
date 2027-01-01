@@ -404,6 +404,40 @@ extension CurriculumDataTests {
 
 extension CurriculumDataTests {
     @MainActor
+    func testLogPredictionAndReportingReasoningDistinguishMatchesFromIncidents() throws {
+        let lesson = try XCTUnwrap(comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+            .first { $0.title == "ログ解析の実務シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected log scenario") }
+        let prediction = try XCTUnwrap(scenario.steps[0].reasoningQuestion)
+        let report = try XCTUnwrap(scenario.steps[2].reasoningQuestion)
+        XCTAssertNil(scenario.steps[1].reasoningQuestion)
+        XCTAssertEqual(prediction.correctIndex, 1)
+        XCTAssertTrue(prediction.choices[1].text.contains("2 行"))
+        XCTAssertTrue(prediction.choices[0].text.contains("5 行"))
+        XCTAssertTrue(prediction.choices[2].feedback.contains("文字列 ERROR"))
+        XCTAssertEqual(report.correctIndex, 2)
+        XCTAssertTrue(report.choices[0].feedback.contains("同じ原因"))
+        XCTAssertTrue(report.choices[1].feedback.contains("完全") || report.choices[1].feedback.contains("すべての機能"))
+        XCTAssertTrue(report.choices[2].feedback.contains("一致行数"))
+        for question in [prediction, report] {
+            var state = ScenarioReasoningProgress()
+            XCTAssertFalse(state.canAdvance(for: question))
+            XCTAssertNil(state.feedback(for: question))
+            for wrong in question.choices.indices where wrong != question.correctIndex {
+                state.select(wrong, for: question)
+                XCTAssertNil(state.feedback(for: question))
+                state.reveal(for: question)
+                XCTAssertEqual(state.feedback(for: question), question.choices[wrong].feedback)
+                XCTAssertFalse(state.canAdvance(for: question))
+                state.retry()
+            }
+            state.select(question.correctIndex, for: question)
+            XCTAssertFalse(state.canAdvance(for: question))
+            state.reveal(for: question)
+            XCTAssertTrue(state.canAdvance(for: question))
+        }
+    }
+
     func testLogScenarioRequiresCompleteReadFilterAndCountPipelines() throws {
         let all = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
         let lesson = try XCTUnwrap(all.first { $0.title == "ログ解析の実務シナリオ" })

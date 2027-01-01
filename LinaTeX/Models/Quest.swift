@@ -570,6 +570,39 @@ struct LogInspectionPractice: TypedPractice {
     }
     private var matched: [String] { lines.filter { $0.contains(pattern) } }
 
+    var reasoningQuestion: ScenarioReasoningQuestion? {
+        switch stage {
+        case .read:
+            return ScenarioReasoningQuestion(
+                prompt: "全文は読めました。次に grep ERROR で絞ったら、何行が残ると予想しますか？",
+                choices: [
+                    .init(text: "INFO と WARNING も含む全 \(lines.count) 行。",
+                          feedback: "cat は全行を出力しますが、次の grep ERROR は ERROR を含む行だけに絞ります。"),
+                    .init(text: "ERROR を含む \(matched.count) 行。",
+                          feedback: "10:25 の Connection timeout と10:26 の Database failed の行に ERROR があります。INFO と WARNING は一致しないので、次の操作でこの予想を確かめましょう。"),
+                    .init(text: "WARNING もエラー扱いにして \(matched.count + 1) 行。",
+                          feedback: "WARNING は注意すべき記録ですが、今回は文字列 ERROR に一致する行だけを選びます。必要なら別の条件で調べることができます。")
+                ],
+                correctIndex: 1
+            )
+        case .filter:
+            return nil
+        case .count:
+            return ScenarioReasoningQuestion(
+                prompt: "結果は \(matched.count) でした。担当者へ障害の件数を報告するとき、この数字から何が言えますか？",
+                choices: [
+                    .init(text: "独立した障害が必ず \(matched.count) 件発生した。",
+                          feedback: "同じ原因で複数のエラー行が記録されることがあります。行数は障害の件数と同じとは限りません。時刻・要求ID・関連ログなどで関係を調べます。"),
+                    .init(text: "ERROR が \(matched.count) 行、INFO に Recovered もあるので、全機能の復旧を断定できる。",
+                          feedback: "Recovered はこのログに記録された一行です。すべての機能が回復した証拠ではありません。対象サービスの状態や応答を別に確認します。"),
+                    .init(text: "このログの ERROR を含む行は \(matched.count) 行。障害件数や完全復旧は追加の証拠が必要。",
+                          feedback: "grep は文字列を含む行を選び、wc -l は渡された改行を数えます。今回の \(matched.count) は対象ログの一致行数です。障害の件数や原因・影響・復旧は別の情報で確認しましょう。")
+                ],
+                correctIndex: 2
+            )
+        }
+    }
+
     var simulatedOutput: String {
         let result: String
         let confirmation: String
