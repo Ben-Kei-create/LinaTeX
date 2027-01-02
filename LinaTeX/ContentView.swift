@@ -14,6 +14,7 @@ struct ContentView: View {
             switch ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SCENARIO"] {
             case "storage": title = "ディスク容量の管理"
             case "log": title = "ログ解析の実務シナリオ"
+            case "permission": title = "chmod 実践シナリオ"
             default: title = "cp - ファイル複製クエスト"
             }
             for course in model.courses {

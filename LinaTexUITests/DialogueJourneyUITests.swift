@@ -3,7 +3,7 @@ import XCTest
 final class DialogueJourneyUITests: XCTestCase {
     private var maximumTextJourney = false
     @MainActor
-    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false) -> XCUIApplication {
+    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false, permission: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         maximumTextJourney = maximumText
         let app = XCUIApplication()
@@ -12,6 +12,7 @@ final class DialogueJourneyUITests: XCTestCase {
         else if largeText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "1" }
         if storage { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "storage" }
         else if log { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "log" }
+        else if permission { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "permission" }
         app.launch()
         return app
     }
@@ -352,6 +353,7 @@ final class DialogueJourneyUITests: XCTestCase {
         expectRevealedChoice(1, value: "正しい選択肢", in: app)
         XCTAssertFalse(next.isEnabled, "Incorrect reasoning cannot advance")
         capture(screenshotPrefix + "-df-reconsider", app: app)
+        if maximumText { jumpToScenarioControl(app.buttons["scenario-reasoning-retry"], in: app) }
         tap(app.buttons["scenario-reasoning-retry"], in: app)
         assertReasoningLocked(in: app)
         tap(app.buttons["scenario-reasoning-choice-1"], in: app)
@@ -359,6 +361,7 @@ final class DialogueJourneyUITests: XCTestCase {
         tap(reveal, in: app)
         expectReasoningFeedback("10 GiB − 空き 8 GiB = 2 GiB", in: app)
         capture(screenshotPrefix + "-df-evidence", app: app)
+        if maximumText { jumpToScenarioControl(next, in: app) }
         tap(next, in: app)
 
         enterScenarioCommand("du -sh downloads projects archive", in: app, maximumText: maximumText, screenshotPrefix: screenshotPrefix)
@@ -475,5 +478,73 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
                        "Reasoning retries must not award XP beyond 3 command successes and completion")
         capture("log-completed-home-xp", app: app)
+    }
+
+    @MainActor
+    func testPermissionScenarioInterpretsModesAndInvestigatesAccess() {
+        let app = launch(permission: true)
+        finishScenarioGuide(in: app, maximumText: false, correctChoices: [0])
+        let reveal = app.buttons["scenario-reasoning-reveal"]
+        let next = app.buttons["scenario-next-step"]
+
+        enterScenarioCommand("chmod 755 publish.sh", in: app, maximumText: false, screenshotPrefix: "permission")
+        expectResult("-rw-r--r-- 1 learner qa", in: app)
+        expectResult("-rwxr-xr-x 1 learner qa", in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-0"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("x は実行、w は書き込みの別の権限", in: app)
+        expectRevealedChoice(0, value: "選んだ選択肢、今回は不正解", in: app)
+        expectRevealedChoice(1, value: "正しい選択肢", in: app)
+        XCTAssertFalse(next.isEnabled, "Confusing execution and write bits must not advance")
+        capture("permission-publish-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-1"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("親ディレクトリの通過権限", in: app)
+        capture("permission-publish-evidence", app: app)
+        tap(next, in: app)
+
+        enterScenarioCommand("chmod 400 access-note.txt", in: app, maximumText: false, screenshotPrefix: "permission")
+        expectResult("-rw-r----- 1 learner qa", in: app)
+        expectResult("-r-------- 1 learner qa", in: app)
+        XCTAssertFalse(reveal.exists, "The private-reference step does not have an additional judgment gate")
+        capture("permission-private-note", app: app)
+        tap(next, in: app)
+
+        // Exercise the equivalent symbolic mode instead of repeating the numeric form.
+        enterScenarioCommand("chmod u=rw,g=rw,o= review-notes.txt", in: app, maximumText: false, screenshotPrefix: "permission")
+        expectResult("-rw-rw---- 1 learner qa", in: app)
+        expectResult("所有者・内容は変更していません", in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-1"], in: app)
+        tap(reveal, in: app)
+        expectReasoningFeedback("新しい利用者自身が qa に所属することは", in: app)
+        XCTAssertFalse(next.isEnabled, "File group name alone cannot establish a user's membership")
+        capture("permission-shared-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-2"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("利用者の所属は id で確認します", in: app)
+        expectRevealedChoice(2, value: "正しい選択肢", in: app)
+        capture("permission-shared-evidence", app: app)
+        tap(next, in: app)
+
+        let courseBack = app.buttons["コース一覧に戻る"]
+        XCTAssertTrue(courseBack.waitForExistence(timeout: 12))
+        RunLoop.current.run(until: Date().addingTimeInterval(2.6))
+        XCTAssertTrue(courseBack.exists)
+        XCTAssertFalse(next.exists)
+        courseBack.tap()
+        let xp = app.descendants(matching: .any)["home-xp-stat"].firstMatch
+        let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "190 XP", "190 XP"), object: xp)
+        XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
+                       "Only three valid simulated commands and lesson completion award XP")
+        capture("permission-completed-home-xp", app: app)
     }
 }

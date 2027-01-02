@@ -188,7 +188,9 @@ struct ScenarioLessonViewImpl: View {
                         completeCurrentStep()
                     }
                     .accessibilityIdentifier("scenario-next-step")
-                    .id(currentStep.reasoningQuestion == nil ? "scenario-correct-anchor" : "scenario-next-anchor")
+                    // When the evidence requirement is satisfied, the
+                    // accessibility shortcut should lead to the next action.
+                    .id(reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) ? "scenario-correct-anchor" : "scenario-next-anchor")
                     .accessibilityHint(reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) ? "" : "先に結果の判断を選び、解説を確認してください")
                     .transition(.scale.combined(with: .opacity))
                 } else {
@@ -244,7 +246,9 @@ struct ScenarioLessonViewImpl: View {
                     reasoningProgress.select(index, for: question)
                 }
                 .accessibilityIdentifier("scenario-reasoning-choice-\(index)")
-                .id(index == 0 ? "scenario-correct-anchor" : "scenario-choice-\(index)")
+                // Until a judgment is revealed, jump to its first choice.
+                // After reveal, the retry or next-step button owns the anchor.
+                .id(index == 0 && !reasoningProgress.revealed ? "scenario-correct-anchor" : "scenario-choice-\(index)")
             }
             if let feedback = reasoningProgress.feedback(for: question) {
                 ProblemInstructionCard(
@@ -263,6 +267,7 @@ struct ScenarioLessonViewImpl: View {
                         reasoningProgress.retry()
                     }
                     .accessibilityIdentifier("scenario-reasoning-retry")
+                    .id("scenario-correct-anchor")
                 }
             } else {
                 PrimaryActionButton(
