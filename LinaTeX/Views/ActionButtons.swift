@@ -302,6 +302,7 @@ struct QuizChoiceButton: View {
     let isDisabled: Bool
     let action: () -> Void
     @ScaledMetric(relativeTo: .caption) private var prefixSize: CGFloat = 28
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var borderColor: Color {
         if isAnswered && isCorrectAnswer { return ModernTheme.success }
@@ -325,33 +326,39 @@ struct QuizChoiceButton: View {
     }
 
     private var row: some View {
-            HStack(alignment: .center, spacing: 10) {
-                Text(prefix)
-                    .font(ModernFont.labelMedium)
-                    .foregroundColor(prefixColor)
-                    .frame(width: prefixSize, height: prefixSize)
-                    .background(Circle().fill(prefixColor.opacity(0.12)))
+        Group {
+            if dynamicTypeSize == .accessibility5 {
+                maximumTextRow
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(prefix)
+                        .font(ModernFont.labelMedium)
+                        .foregroundColor(prefixColor)
+                        .frame(width: prefixSize, height: prefixSize)
+                        .background(Circle().fill(prefixColor.opacity(0.12)))
 
-                Text(text)
-                    .font(ModernFont.bodyMedium)
-                    .foregroundColor(ModernTheme.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Text(text)
+                        .font(ModernFont.bodyMedium)
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
 
-                if isAnswered {
-                    Image(systemName: isCorrectAnswer ? "checkmark.circle.fill" : (isSelected ? "xmark.circle.fill" : "circle"))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isCorrectAnswer ? ModernTheme.success : (isSelected ? ModernTheme.danger : ModernTheme.textMuted))
-                    .accessibilityHidden(true)
-                } else {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isSelected ? accentColor : ModernTheme.textTertiary)
+                    if isAnswered {
+                        Image(systemName: isCorrectAnswer ? "checkmark.circle.fill" : (isSelected ? "xmark.circle.fill" : "circle"))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(isCorrectAnswer ? ModernTheme.success : (isSelected ? ModernTheme.danger : ModernTheme.textMuted))
                         .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(isSelected ? accentColor : ModernTheme.textTertiary)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
+        }
             .frame(minHeight: 48)
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
@@ -365,6 +372,42 @@ struct QuizChoiceButton: View {
                     .stroke(borderColor, lineWidth: isSelected || (isAnswered && isCorrectAnswer) ? 1.2 : 0.5)
             )
             .contentShape(Rectangle())
+    }
+
+    /// At the largest text size, a scaled number badge consumes a
+    /// significant part of the width. Give both the answer and its status
+    /// room instead of reducing the learner's chosen text size.
+    private var maximumTextRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(prefix)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(prefixColor)
+                Spacer(minLength: 0)
+                if isAnswered && isCorrectAnswer {
+                    Label("正解", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(ModernTheme.success)
+                        .accessibilityHidden(true)
+                } else if isAnswered && isSelected {
+                    Label("不正解", systemImage: "xmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(ModernTheme.danger)
+                        .accessibilityHidden(true)
+                } else if !isAnswered && isSelected {
+                    Label("選択中", systemImage: "largecircle.fill.circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(accentColor)
+                        .accessibilityHidden(true)
+                }
+            }
+            Text(text)
+                .font(ModernFont.bodyMedium)
+                .foregroundColor(ModernTheme.textPrimary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     var body: some View {

@@ -730,6 +730,42 @@ struct PermissionPractice: TypedPractice {
             name + "=" + mask.replacingOccurrences(of: "-", with: "")
         }.joined(separator: ",")
     }
+    /// Interpret the displayed mode, without claiming access to the real filesystem.
+    /// Standalone chmod practices and the intermediate private-note exercise do
+    /// not gain a checkpoint just because they share this simulator.
+    var reasoningQuestion: ScenarioReasoningQuestion? {
+        switch (filename, target) {
+        case ("publish.sh", "755"):
+            return ScenarioReasoningQuestion(
+                prompt: "ls -l の変更後は -\(permissionText(target)) です。所有者ではない qa グループの利用者が、研修スクリプトを読み、実行し、内容も編集したいと言いました。この表示から何を判断できますか？",
+                choices: [
+                    .init(text: "スクリプトを実行できる権限があるので、内容も編集できる。",
+                          feedback: "x は実行、w は書き込みの別の権限です。qa の r-x には w がないため、通常の権限ビットでは内容の書き換えを許可していません。"),
+                    .init(text: "qa の r-x は読み・実行を許すが、内容の書き換えは許さない。",
+                          feedback: "中央の r-x はファイルのグループ qa に対する権限ビットです。読みと実行は許可、書き込みはなし。実際に実行するには親ディレクトリの通過権限や実行可能なスクリプト内容なども必要です。"),
+                    .init(text: "所有者の rwx が表示されているので、グループにも同じ権限がある。",
+                          feedback: "左の rwx は所有者 learner の権限、中央の r-x はグループ qa の権限です。別の利用者にはその人に適用される区分を確認します。")
+                ],
+                correctIndex: 1
+            )
+        case ("review-notes.txt", "660"):
+            return ScenarioReasoningQuestion(
+                prompt: "ls -l は -\(permissionText(target)) 1 learner qa と表示しました。新しく参加した利用者が「review-notes.txt を編集できない」と相談してきました。次に何を確認するとよいでしょうか？",
+                choices: [
+                    .init(text: "誰でも編集できるように、すぐ chmod 777 に変更する。",
+                          feedback: "チーム外の利用者にも読み書き実行を許すため、共有の目的を超えます。まず利用者の所属と必要な権限を確認し、許可されていない範囲へ広げないようにします。"),
+                    .init(text: "ファイルに qa とあるので、新しい利用者も必ず書き込める。",
+                          feedback: "qa はファイルのグループ名です。新しい利用者自身が qa に所属することは、この表示だけでは確認できません。"),
+                    .init(text: "利用者の id で qa 所属を確認し、親ディレクトリや追加のアクセス制御も調べる。",
+                          feedback: "中央の rw- はファイルの qa グループに読み書きを許可しますが、利用者の所属は id で確認します。実際にアクセスできるかは親ディレクトリの通過権限や ACL などにも依存します。必要な証拠と変更の許可がそろうまで、権限をむやみに広げません。")
+                ],
+                correctIndex: 2
+            )
+        default:
+            return nil
+        }
+    }
+
     var simulatedOutput: String {
         // Illustrate permission changes only; keep owner, group and content unchanged.
         let oldMode = before

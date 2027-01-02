@@ -881,7 +881,7 @@ let standardCourse = Course(
                     estimatedMinutes: 12,
                     content: .scenario(ScenarioLesson(
                         setup: "研修用の共有フォルダには、全利用者が実行するスクリプト、所有者だけが参照するメモ、チームで編集するレビュー資料があります。ファイルはすべて自分が所有し、内容や所有者は変えず、それぞれ目的に合う権限を設定します。実ファイルは使いません。",
-                        goal: "同じ chmod でも、公開・非公開・グループ共有で必要な権限を自分で計算し、設定後の表示から確認する",
+                        goal: "同じ chmod でも、公開・非公開・グループ共有で必要な権限を自分で計算し、表示から利用者に許される操作と追加の確認事項を判断する",
                         steps: [
                             ScenarioStep(
                                 prompt: "publish.sh は全利用者が読む・実行する研修スクリプトです。所有者だけが変更できるようにし、グループとその他には読み・実行だけを許可してください。現在は 644 です。",
@@ -889,7 +889,8 @@ let standardCourse = Course(
                                 answer: publishPermissionPractice.command,
                                 options: [],
                                 simulatedOutput: publishPermissionPractice.simulatedOutput,
-                                typedPractice: publishPermissionPractice
+                                typedPractice: publishPermissionPractice,
+                                reasoningQuestion: publishPermissionPractice.reasoningQuestion
                             ),
                             ScenarioStep(
                                 prompt: "access-note.txt は所有者だけが読む参照用メモです。誤編集を避けるため所有者にも書き込み・実行は付けず、グループとその他からはすべての権限を外してください。現在は 640 です。",
@@ -905,7 +906,8 @@ let standardCourse = Course(
                                 answer: sharedPermissionPractice.command,
                                 options: [],
                                 simulatedOutput: sharedPermissionPractice.simulatedOutput,
-                                typedPractice: sharedPermissionPractice
+                                typedPractice: sharedPermissionPractice,
+                                reasoningQuestion: sharedPermissionPractice.reasoningQuestion
                             ),
                         ],
                         finaleMessage: "✅ 三つの用途に合わせ、必要な権限だけを設定できました！"

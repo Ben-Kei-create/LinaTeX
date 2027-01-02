@@ -603,6 +603,44 @@ extension CurriculumDataTests {
 
 extension CurriculumDataTests {
     @MainActor
+    func testPermissionReasoningSeparatesBitsFromActualAccess() throws {
+        let lesson = try XCTUnwrap(comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+            .first { $0.title == "chmod 実践シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected permission scenario") }
+        let publish = try XCTUnwrap(scenario.steps[0].reasoningQuestion)
+        let shared = try XCTUnwrap(scenario.steps[2].reasoningQuestion)
+        XCTAssertNil(scenario.steps[1].reasoningQuestion)
+        XCTAssertNil(PermissionPractice(filename: "audit.sh").reasoningQuestion)
+        XCTAssertTrue(publish.prompt.contains("-rwxr-xr-x"))
+        XCTAssertEqual(publish.correctIndex, 1)
+        XCTAssertTrue(publish.choices[0].feedback.contains("x は実行、w は書き込み"))
+        XCTAssertTrue(publish.choices[2].feedback.contains("左の rwx は所有者"))
+        XCTAssertTrue(publish.choices[1].feedback.contains("親ディレクトリ"))
+        XCTAssertTrue(shared.prompt.contains("-rw-rw----"))
+        XCTAssertEqual(shared.correctIndex, 2)
+        XCTAssertTrue(shared.choices[0].feedback.contains("チーム外"))
+        XCTAssertTrue(shared.choices[1].feedback.contains("所属"))
+        XCTAssertTrue(shared.choices[2].feedback.contains("id"))
+        XCTAssertTrue(shared.choices[2].feedback.contains("ACL"))
+        for question in [publish, shared] {
+            var progress = ScenarioReasoningProgress()
+            XCTAssertFalse(progress.canAdvance(for: question))
+            XCTAssertNil(progress.feedback(for: question))
+            for wrong in question.choices.indices where wrong != question.correctIndex {
+                progress.select(wrong, for: question)
+                XCTAssertNil(progress.feedback(for: question))
+                progress.reveal(for: question)
+                XCTAssertEqual(progress.feedback(for: question), question.choices[wrong].feedback)
+                XCTAssertFalse(progress.canAdvance(for: question))
+                progress.retry()
+            }
+            progress.select(question.correctIndex, for: question)
+            XCTAssertFalse(progress.canAdvance(for: question))
+            progress.reveal(for: question)
+            XCTAssertTrue(progress.canAdvance(for: question))
+        }
+    }
+
     func testPermissionTransferRequiresDifferentModesForDifferentWork() throws {
         let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
         let lesson = try XCTUnwrap(lessons.first { $0.title == "chmod 実践シナリオ" })
