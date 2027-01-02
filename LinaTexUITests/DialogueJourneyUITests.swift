@@ -220,6 +220,12 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertTrue(comparison.label.contains("予想と違いました"))
         scrollTo(comparison, in: app)
         capture("standard-copy-after-diagram", app: app)
+        let rewardStatus = app.descendants(matching: .any)["lesson-reward-status"].firstMatch
+        XCTAssertTrue(rewardStatus.waitForExistence(timeout: 15))
+        XCTAssertTrue(rewardStatus.label.contains("150 XP"))
+        XCTAssertTrue(rewardStatus.label.contains("未確定"))
+        scrollTo(rewardStatus, in: app)
+        capture("standard-copy-pending-xp", app: app)
         let finish = app.buttons["practice-finish"]
         let courseBack = app.buttons["コース一覧に戻る"]
         tap(finish, in: app)
@@ -264,6 +270,30 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [honest], timeout: 20), .completed,
                        "A lesson completed after wrong attempts must not be presented as 100% accuracy")
         capture("standard-copy-completed-home-xp", app: app)
+
+        // Relaunch the same isolated suite, not a fresh/seeded profile.
+        // Completed progress and guide state are restored from actual prior work.
+        app.terminate()
+        app.launch()
+        tap(action("実践へ進む", in: app), in: app)
+        let reviewField = app.textFields["practice-command"]
+        tap(reviewField, in: app)
+        reviewField.typeText("cp config.txt config_backup.txt")
+        reviewField.typeText("\n")
+        expectResult("元と控えの内容は同じ", in: app)
+        XCTAssertTrue(rewardStatus.waitForExistence(timeout: 15))
+        XCTAssertTrue(rewardStatus.label.contains("復習"))
+        XCTAssertTrue(rewardStatus.label.contains("追加XPなし"))
+        XCTAssertFalse(rewardStatus.label.contains("150 XP"))
+        scrollTo(rewardStatus, in: app)
+        capture("standard-copy-review-no-xp", app: app)
+        tap(finish, in: app)
+        XCTAssertTrue(courseBack.waitForExistence(timeout: 12))
+        courseBack.tap()
+        let reviewXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "150 XP", "150 XP"), object: xp)
+        XCTAssertEqual(XCTWaiter.wait(for: [reviewXP], timeout: 20), .completed,
+                       "A successful review must not increase the first completion reward")
+        capture("standard-copy-reviewed-home-xp", app: app)
     }
 
     @MainActor
@@ -326,10 +356,24 @@ final class DialogueJourneyUITests: XCTestCase {
         let field = app.textFields["scenario-command"]
         if maximumText { jumpToScenarioControl(field, in: app) }
         tap(field, in: app)
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.waitForExistence(timeout: 8) {
+            // A compact-device scroll/tap previously left the field visible
+            // but unfocused. Capture that state and retry exactly once before
+            // sending any keystrokes, rather than typing into another control.
+            capture(screenshotPrefix + "-input-not-focused", app: app)
+            tap(field, in: app)
+        }
+        guard keyboard.waitForExistence(timeout: 12) else {
+            capture(screenshotPrefix + "-keyboard-missing", app: app)
+            XCTFail("Scenario command must receive keyboard focus before typing")
+            return
+        }
         let initialValue = field.value as? String ?? ""
         XCTAssertTrue(initialValue.isEmpty || initialValue == "コマンドを入力",
                       "Each step must start with an empty command, got \(initialValue)")
         field.typeText(command)
+        XCTAssertEqual(field.value as? String, command, "The intended command must be entered before submission")
         if maximumText && command.hasPrefix("df ") {
             XCTAssertTrue(app.keyboards.firstMatch.exists)
             capture(screenshotPrefix + "-keyboard", app: app)
@@ -551,6 +595,12 @@ final class DialogueJourneyUITests: XCTestCase {
         tap(reveal, in: app)
         expectReasoningFeedback("対象ログの一致行数", in: app)
         capture("log-report-evidence", app: app)
+        let rewardStatus = app.descendants(matching: .any)["lesson-reward-status"].firstMatch
+        XCTAssertTrue(rewardStatus.waitForExistence(timeout: 15))
+        XCTAssertTrue(rewardStatus.label.contains("190 XP"))
+        XCTAssertTrue(rewardStatus.label.contains("未確定"))
+        scrollTo(rewardStatus, in: app)
+        capture("log-pending-completion-xp", app: app)
         tap(next, in: app)
 
         let courseBack = app.buttons["コース一覧に戻る"]

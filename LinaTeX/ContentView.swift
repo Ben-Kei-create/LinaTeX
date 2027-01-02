@@ -186,6 +186,10 @@ struct LessonView: View {
                                         selectedTab = .problem
                                     }
 
+                                    if dialogueProgress.finished {
+                                        LessonRewardStatus(pendingXP: vm.pendingCompletionXP(for: lesson), readyToFinish: true)
+                                            .padding(.horizontal, 16)
+                                    }
                                     if !pinsGuideAction && dialogueProgress.finished && !vm.isLessonCompleted(lesson) {
                                         PrimaryActionButton(
                                             title: "学習を完了して戻る",

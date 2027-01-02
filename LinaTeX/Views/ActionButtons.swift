@@ -81,6 +81,35 @@ struct PrimaryActionButton: View {
     }
 }
 
+/// Explicitly distinguish a future first-completion reward from points already earned.
+struct LessonRewardStatus: View {
+    let pendingXP: Int
+    let readyToFinish: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(pendingXP > 0 ? "完了時 +\(pendingXP) XP（未確定）" : "復習：追加XPなし",
+                  systemImage: pendingXP > 0 ? "clock" : "arrow.counterclockwise")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(pendingXP == 0
+                 ? "すでに獲得したXPはそのまま残ります。"
+                 : readyToFinish
+                    ? "完了して戻ると確定します。途中退出では加算されません。"
+                    : "残りの手順・判断を終えて完了すると確定します。")
+                .font(.caption)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.bgSubtle, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("lesson-reward-status")
+    }
+}
+
 // LinaTeXProAdBanner was removed. Use AdBannerView instead.
 
 // MARK: - Problem Presentation

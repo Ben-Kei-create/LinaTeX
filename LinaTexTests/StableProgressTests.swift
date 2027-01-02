@@ -131,4 +131,22 @@ final class StableProgressTests: XCTestCase {
         XCTAssertNil(after.nextLesson)
     }
 
+    func testTerminalPresentationSeparatesOnlyVerifiedFinalFixtureAnnotation() {
+        let raw = "user@linux$ ls\nconfig.txt\n[模擬確認] 元と控えの内容は同じです。"
+        let verified = TerminalTranscriptPresentation(output: raw, verified: true)
+        XCTAssertEqual(verified.transcript, "user@linux$ ls\nconfig.txt")
+        XCTAssertEqual(verified.verification, "元と控えの内容は同じです。")
+        XCTAssertEqual(verified.transcript + "\n[模擬確認] " + (verified.verification ?? ""), raw)
+
+        let inProgress = TerminalTranscriptPresentation(output: raw, verified: false)
+        XCTAssertEqual(inProgress.transcript, raw)
+        XCTAssertNil(inProgress.verification)
+
+        // A marker that is not a final annotation cannot hide later output.
+        let mixed = raw + "\nmore output"
+        let unsplit = TerminalTranscriptPresentation(output: mixed, verified: true)
+        XCTAssertEqual(unsplit.transcript, mixed)
+        XCTAssertNil(unsplit.verification)
+    }
+
 }

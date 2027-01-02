@@ -352,6 +352,7 @@ extension AppViewModelTests {
         XCTAssertFalse(vm.finishLesson(quiz, in: otherCourse, bonusXP: 150))
         XCTAssertEqual(vm.navigationPath, [parent, route])
         XCTAssertEqual(vm.totalXP, 0)
+        XCTAssertEqual(vm.pendingCompletionXP(for: quiz, quizBonusXP: 150), 250)
         XCTAssertTrue(vm.finishLesson(quiz, in: course, bonusXP: 150))
         XCTAssertEqual(vm.navigationPath, [parent])
         XCTAssertEqual(vm.totalXP, 250)
@@ -360,6 +361,7 @@ extension AppViewModelTests {
         // Reopen for review, then immediately navigate elsewhere. No timer may pop
         // the new route, even after the old 2.2 second success-overlay delay.
         vm.navigationPath = [parent, route]
+        XCTAssertEqual(vm.pendingCompletionXP(for: quiz, quizBonusXP: 150), 0)
         XCTAssertTrue(vm.finishLesson(quiz, in: course, bonusXP: 150))
         XCTAssertEqual(vm.navigationPath, [parent])
         vm.navigationPath = [parent, .commandDictionary]
@@ -650,6 +652,8 @@ extension AppViewModelTests {
         guard case .quest(let quest) = lesson.content else { return XCTFail("Expected quest") }
         let parent: AppScreen = .courseDetail(course)
         let route: AppScreen = .lesson(lesson, course)
+        XCTAssertEqual(vm.pendingCompletionXP(for: lesson), 150)
+        XCTAssertEqual(vm.totalXP, 321)
         // Complete the command, leave without confirmation, and repeat.
         for _ in 0..<2 {
             vm.navigationPath = [parent, route]
@@ -657,6 +661,7 @@ extension AppViewModelTests {
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
             XCTAssertEqual(vm.totalXP, 321)
+            XCTAssertEqual(vm.pendingCompletionXP(for: lesson), 150)
             XCTAssertEqual(store.totalXP, 321)
             vm.navigationPath = [parent]
             XCTAssertFalse(vm.isLessonCompleted(lesson))
@@ -667,6 +672,7 @@ extension AppViewModelTests {
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.finishLesson(lesson, in: course))
         XCTAssertEqual(vm.totalXP, 471)
+        XCTAssertEqual(vm.pendingCompletionXP(for: lesson), 0)
         XCTAssertEqual(store.totalXP, 471)
         XCTAssertEqual(store.completedLessonIDs, [legacyID, lesson.id.uuidString])
         XCTAssertTrue(store.unlockedAchievementIDs.contains("accuracy_expert"))
@@ -677,6 +683,7 @@ extension AppViewModelTests {
         vm.executeQuest(quest, enteredCommand: quest.answer)
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.currentLessonState == .correct)
+        XCTAssertEqual(vm.pendingCompletionXP(for: lesson), 0)
         XCTAssertTrue(vm.finishLesson(lesson, in: course))
         XCTAssertEqual(vm.totalXP, 471)
         XCTAssertEqual(vm.totalLessonAttempts, 1)
@@ -700,6 +707,7 @@ extension AppViewModelTests {
         vm.executeScenarioStep(first, enteredCommand: first.answer)
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertEqual(vm.totalXP, 0)
+        XCTAssertEqual(vm.pendingCompletionXP(for: lesson), 190)
         XCTAssertFalse(vm.finishLesson(lesson, in: course), "A partial scenario cannot claim full completion")
         vm.nextStep()
         vm.navigationPath = [parent]
@@ -718,6 +726,7 @@ extension AppViewModelTests {
                 try await Task.sleep(nanoseconds: 600_000_000)
                 XCTAssertTrue(vm.currentLessonState == .correct)
                 XCTAssertEqual(vm.totalXP, pass == 0 ? 0 : 190)
+                XCTAssertEqual(vm.pendingCompletionXP(for: lesson), pass == 0 ? 190 : 0)
                 if index < scenario.steps.count - 1 { vm.nextStep() }
             }
             XCTAssertTrue(vm.finishLesson(lesson, in: course))

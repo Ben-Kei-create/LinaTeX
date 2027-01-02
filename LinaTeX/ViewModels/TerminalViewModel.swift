@@ -338,6 +338,18 @@ class AppViewModel: ObservableObject {
         return definitions[command] ?? "このコマンドについては辞典を確認してください"
     }
 
+    /// The same amount is quoted in the UI and committed on first completion.
+    /// Existing completed IDs, not the transient review flag, determine eligibility.
+    func pendingCompletionXP(for lesson: Lesson, quizBonusXP: Int = 0) -> Int {
+        guard !completedLessons.contains(lesson.id) else { return 0 }
+        switch lesson.content {
+        case .quest: return 150
+        case .scenario(let scenario): return 100 + 30 * scenario.steps.count
+        case .concept: return 100
+        case .quiz: return 100 + max(0, quizBonusXP)
+        }
+    }
+
     /// Commit an explicitly confirmed completion while its lesson is still the
     /// active route. There is no animation timer that can later pop another screen.
     /// The quiz completion bonus is part of the same once-per-lesson transaction.
@@ -346,22 +358,16 @@ class AppViewModel: ObservableObject {
         guard navigationPath.last == .lesson(lesson, course) else { return false }
         // A guide-tab reset must not permit a stale terminal confirmation.
         // Command success itself is deliberately not a durable reward.
-        let reward: Int
         switch lesson.content {
         case .quest:
             guard currentLessonState == .correct else { return false }
-            reward = 150
         case .scenario(let scenario):
             guard currentLessonState == .correct, !scenario.steps.isEmpty,
                   scenarioStepsAdvanced == scenario.steps.count - 1 else { return false }
-            reward = 100 + 30 * scenario.steps.count
-        case .concept:
-            reward = 100
-        case .quiz:
-            // The view computes the existing quiz result bonus.
-            reward = 100 + max(0, bonusXP)
+        case .concept, .quiz:
+            break // Other completion requirements are gated by their views.
         }
-        completeLesson(lesson, reward: reward)
+        completeLesson(lesson, reward: pendingCompletionXP(for: lesson, quizBonusXP: bonusXP))
 
         // Unlike a generic timed goBack(), this pop is scoped to the exact
         // route and occurs synchronously with the completion transaction.

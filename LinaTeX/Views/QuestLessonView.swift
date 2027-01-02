@@ -110,6 +110,10 @@ struct QuestLessonView: View {
 
             if placesInputFirst { terminal }
 
+            if vm.currentLessonState == .correct {
+                LessonRewardStatus(pendingXP: vm.pendingCompletionXP(for: lesson), readyToFinish: true)
+            }
+
             HStack(spacing: 10) {
                 if vm.currentLessonState == .wrong {
                     PrimaryActionButton(
@@ -147,7 +151,7 @@ struct QuestLessonView: View {
 
                 if vm.currentLessonState == .correct {
                     PrimaryActionButton(
-                        title: "完了して戻る",
+                        title: vm.isLessonCompleted(lesson) ? "復習を終えて戻る" : "完了して戻る",
                         icon: "checkmark.circle.fill",
                         style: .success
                     ) {

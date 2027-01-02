@@ -24,7 +24,7 @@ struct TerminalPanel: View {
         case .waiting:
             return ("入力待ち", "circle.dashed", mutedText)
         case .correct:
-            return ("正解", "checkmark.circle.fill", promptColor)
+            return ("実行成功", "checkmark.circle.fill", promptColor)
         case .wrong:
             return ("再挑戦", "exclamationmark.circle.fill", Color(hex: 0xFFC38A))
         case .completed:
@@ -49,15 +49,9 @@ struct TerminalPanel: View {
                             .foregroundStyle(mutedText)
                             .accessibilityHidden(true)
 
-                        // Explanations are prose and transcripts are short,
-                        // simulated output. Wrap long lines at every text size.
-                        Text(verbatim: output)
-                            .font(.system(size: codeSize, design: .monospaced))
-                            .foregroundStyle(shellText)
-                            .lineSpacing(4)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        resultTranscript
+                            // Keep the exact output available as a single
+                            // accessible value; visual grouping adds no data.
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("実行結果")
                             .accessibilityValue(output)
@@ -71,13 +65,44 @@ struct TerminalPanel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .frame(minHeight: max(minHeight, min(panelHeight, 156)), alignment: .topLeading)
+            .frame(minHeight: state == .waiting && output.isEmpty ? min(minHeight, 112) : max(minHeight, min(panelHeight, 156)), alignment: .topLeading)
         }
         .background(shellBackground)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(shellBorder, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Linux演習端末。端末を模擬した学習環境です")
+    }
+
+    private var resultTranscript: some View {
+        let parts = TerminalTranscriptPresentation(output: output, verified: state == .correct || state == .completed)
+        return VStack(alignment: .leading, spacing: 10) {
+            if !parts.transcript.isEmpty {
+                Text(verbatim: parts.transcript)
+                    .font(.system(size: codeSize, design: .monospaced))
+                    .foregroundStyle(shellText)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let note = parts.verification {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("模擬確認", systemImage: "checkmark.circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(promptColor)
+                    Text(verbatim: note)
+                        .font(.subheadline)
+                        .foregroundStyle(shellText)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(toolbarBackground, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(shellBorder))
+            }
+        }
     }
 
     private var header: some View {
@@ -103,7 +128,7 @@ struct TerminalPanel: View {
             Label("演習端末", systemImage: "terminal")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(shellText)
-            Text("SIM")
+            Text("模擬")
                 .font(.caption2.monospaced().weight(.medium))
                 .foregroundStyle(promptColor)
                 .padding(.vertical, 3)
@@ -129,10 +154,20 @@ struct TerminalPanel: View {
                 .foregroundStyle(promptColor)
                 .accessibilityHidden(true)
             if input.isEmpty {
-                Text(isTypedInput ? "コマンドを入力" : "コマンドを選択")
+                Text(isTypedInput ? "入力欄にコマンドを入力" : "選択肢からコマンドを選択")
                     .font(.subheadline)
                     .foregroundStyle(mutedText)
-                if state == .waiting { CursorView() }
+            } else if state != .waiting {
+                // After execution, a wrapped command is reviewable without
+                // discovering a hidden horizontal scroll gesture.
+                Text(verbatim: input)
+                    .font(.system(size: codeSize, weight: .medium, design: .monospaced))
+                    .foregroundStyle(shellText)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("実行したコマンド")
+                    .accessibilityValue(input)
             } else {
                 ScrollView(.horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -141,7 +176,6 @@ struct TerminalPanel: View {
                             .foregroundStyle(shellText)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: true, vertical: false)
-                        if state == .waiting { CursorView() }
                     }
                 }
                 .accessibilityLabel(isTypedInput ? "入力したコマンド" : "選択したコマンド")
@@ -155,16 +189,24 @@ struct TerminalPanel: View {
     }
 }
 
-/// A quiet cursor: no flashing for reduced-motion users.
-struct CursorView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var cursorHeight: CGFloat = 14
+/// Separate only the final, explicit fixture annotation. Preserve arbitrary
+/// output and partial/in-progress text without guessing which lines are prose.
+/// The raw string remains the terminal's accessibility value.
+struct TerminalTranscriptPresentation {
+    let transcript: String
+    let verification: String?
 
-    var body: some View {
-        Rectangle()
-            .fill(Color(hex: 0x86E4B3))
-            .frame(width: 7, height: cursorHeight)
-            .opacity(reduceMotion ? 0.65 : 0.9)
-            .accessibilityHidden(true)
+    init(output: String, verified: Bool) {
+        let marker = "\n[模擬確認] "
+        if verified, let range = output.range(of: marker, options: .backwards) {
+            let note = String(output[range.upperBound...])
+            if !note.isEmpty && !note.contains("\n") {
+                transcript = String(output[..<range.lowerBound])
+                verification = note
+                return
+            }
+        }
+        transcript = output
+        verification = nil
     }
 }

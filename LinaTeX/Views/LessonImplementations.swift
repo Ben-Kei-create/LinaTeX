@@ -168,6 +168,11 @@ struct ScenarioLessonViewImpl: View {
                 }
             }
 
+            if vm.currentLessonState == .correct {
+                LessonRewardStatus(pendingXP: vm.pendingCompletionXP(for: lesson),
+                                   readyToFinish: isLastStep && reasoningProgress.canAdvance(for: currentStep.reasoningQuestion))
+            }
+
             HStack(spacing: 10) {
                 if vm.currentLessonState == .wrong {
                     PrimaryActionButton(
@@ -191,7 +196,7 @@ struct ScenarioLessonViewImpl: View {
 
                 if vm.currentLessonState == .correct {
                     PrimaryActionButton(
-                        title: isLastStep ? finalCompleteLabel : "次の手順",
+                        title: isLastStep ? (vm.isLessonCompleted(lesson) ? "復習を終えて戻る" : finalCompleteLabel) : "次の手順",
                         icon: isLastStep ? "checkmark.circle.fill" : "arrow.right.circle.fill",
                         style: .success,
                         disabled: !reasoningProgress.canAdvance(for: currentStep.reasoningQuestion) || isCompletingStep
@@ -597,6 +602,11 @@ struct QuizLessonViewImpl: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            if isAnswered && isCorrect && isLastQuestion {
+                LessonRewardStatus(pendingXP: vm.pendingCompletionXP(for: lesson, quizBonusXP: completionBonusXP),
+                                   readyToFinish: true)
+            }
+
             HStack(spacing: 10) {
                 if isAnswered && !isCorrect {
                     PrimaryActionButton(
@@ -611,7 +621,7 @@ struct QuizLessonViewImpl: View {
 
                 if isAnswered && isCorrect {
                     PrimaryActionButton(
-                        title: isLastQuestion ? finalCompleteLabel : "次へ",
+                        title: isLastQuestion ? (vm.isLessonCompleted(lesson) ? "復習を終えて戻る" : finalCompleteLabel) : "次へ",
                         icon: isLastQuestion ? "checkmark.circle.fill" : "arrow.right.circle.fill",
                         style: .success
                     ) {
@@ -663,14 +673,16 @@ struct QuizLessonViewImpl: View {
         choiceOrders[currentQuestionOriginalIndex] = Array(currentQuestion.choices.indices).shuffled()
     }
 
+    private var completionBonusXP: Int {
+        correctQuestionIndexes.count * 50 + (correctQuestionIndexes.count == displayedQuestionCount ? 50 : 0)
+    }
+
     private func advanceAfterCorrectAnswer() {
         guard isCorrect, !isAdvancing else { return }
         isAdvancing = true
 
         if isLastQuestion {
-            let baseXP = correctQuestionIndexes.count * 50
-            let bonusXP = correctQuestionIndexes.count == displayedQuestionCount ? 50 : 0
-            vm.finishLesson(lesson, in: course, bonusXP: baseXP + bonusXP)
+            vm.finishLesson(lesson, in: course, bonusXP: completionBonusXP)
         } else {
             selectedAnswerIndex = nil
             currentQuestionIndex += 1
