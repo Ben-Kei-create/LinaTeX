@@ -3,7 +3,7 @@ import XCTest
 final class DialogueJourneyUITests: XCTestCase {
     private var maximumTextJourney = false
     @MainActor
-    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false) -> XCUIApplication {
+    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         maximumTextJourney = maximumText
         let app = XCUIApplication()
@@ -11,6 +11,7 @@ final class DialogueJourneyUITests: XCTestCase {
         if maximumText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "maximum" }
         else if largeText { app.launchEnvironment["LINATEX_UI_TEST_LARGE_TEXT"] = "1" }
         if storage { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "storage" }
+        else if log { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "log" }
         app.launch()
         return app
     }
@@ -269,11 +270,11 @@ final class DialogueJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    private func finishStorageGuide(in app: XCUIApplication, maximumText: Bool) {
+    private func finishScenarioGuide(in app: XCUIApplication, maximumText: Bool, correctChoices: [Int]) {
         tap(action("考えたので解説を見る", in: app), in: app)
         tap(action("次の会話へ", in: app), in: app)
-        // The real three guide turns teach df, du and find on different targets.
-        for (index, correct) in [0, 1, 2].enumerated() {
+        // Each turn teaches the command on a different example target.
+        for (index, correct) in correctChoices.enumerated() {
             let reveal = action("理由を確認する", in: app)
             XCTAssertTrue(reveal.waitForExistence(timeout: 12))
             XCTAssertFalse(reveal.isEnabled)
@@ -296,7 +297,7 @@ final class DialogueJourneyUITests: XCTestCase {
                                "The actual intended guide choice must be selected")
             }
             tap(reveal, in: app)
-            tap(action(index == 2 ? "ガイドを終える" : "次の会話へ", in: app), in: app)
+            tap(action(index == correctChoices.count - 1 ? "ガイドを終える" : "次の会話へ", in: app), in: app)
         }
         tap(action("実践へ進む", in: app), in: app)
     }
@@ -334,7 +335,7 @@ final class DialogueJourneyUITests: XCTestCase {
     private func runStorageJourney(maximumText: Bool) {
         let app = launch(storage: true, maximumText: maximumText)
         let screenshotPrefix = maximumText ? "maximum-text-storage" : "storage"
-        finishStorageGuide(in: app, maximumText: maximumText)
+        finishScenarioGuide(in: app, maximumText: maximumText, correctChoices: [0, 1, 2])
         let reveal = app.buttons["scenario-reasoning-reveal"]
         let next = app.buttons["scenario-next-step"]
 
@@ -402,5 +403,77 @@ final class DialogueJourneyUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [visibleXP], timeout: 10), .completed,
                            "Maximum-text home should expose the actual score without a scroll after completion")
         }
+    }
+
+    @MainActor
+    func testLogScenarioPredictsMatchesAndReportsEvidenceNotIncidents() throws {
+        let app = launch(log: true)
+        finishScenarioGuide(in: app, maximumText: false, correctChoices: [1, 0, 2])
+        let reveal = app.buttons["scenario-reasoning-reveal"]
+        let next = app.buttons["scenario-next-step"]
+
+        enterScenarioCommand("cat application.log", in: app, maximumText: false, screenshotPrefix: "log")
+        expectResult("INFO: Server started", in: app)
+        expectResult("WARNING: Memory low", in: app)
+        expectResult("INFO: Recovered", in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-2"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("今回は文字列 ERROR に一致する行だけ", in: app)
+        expectRevealedChoice(2, value: "選んだ選択肢、今回は不正解", in: app)
+        expectRevealedChoice(1, value: "正しい選択肢", in: app)
+        XCTAssertFalse(next.isEnabled)
+        capture("log-prediction-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-1"], in: app)
+        XCTAssertFalse(next.isEnabled, "Even the correct prediction requires the reason")
+        tap(reveal, in: app)
+        expectReasoningFeedback("INFO と WARNING は一致しない", in: app)
+        tap(next, in: app)
+
+        enterScenarioCommand("cat application.log | grep ERROR", in: app, maximumText: false, screenshotPrefix: "log")
+        expectResult("ERROR: Connection timeout", in: app)
+        expectResult("ERROR: Database failed", in: app)
+        let filterResult = app.otherElements["practice-result"].firstMatch
+        let filterOutput = try XCTUnwrap(filterResult.value as? String)
+        XCTAssertTrue(filterOutput.contains("ERROR: Connection timeout"))
+        XCTAssertTrue(filterOutput.contains("ERROR: Database failed"))
+        XCTAssertFalse(filterOutput.contains("INFO:"))
+        XCTAssertFalse(filterOutput.contains("WARNING:"))
+        XCTAssertFalse(reveal.exists, "The filter is the experiment verifying the prior prediction")
+        capture("log-filter-evidence", app: app)
+        tap(next, in: app)
+
+        // The compact alternative grep ... | wc -l is also a valid exact count.
+        enterScenarioCommand("grep ERROR application.log | wc -l", in: app, maximumText: false, screenshotPrefix: "log")
+        expectResult("全 5 行のうち、ERROR は 2 行", in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-0"], in: app)
+        tap(reveal, in: app)
+        expectReasoningFeedback("行数は障害の件数と同じとは限りません", in: app)
+        XCTAssertFalse(next.isEnabled, "The incident-count misconception must not finish the lesson")
+        capture("log-report-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-2"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("対象ログの一致行数", in: app)
+        capture("log-report-evidence", app: app)
+        tap(next, in: app)
+
+        let courseBack = app.buttons["コース一覧に戻る"]
+        XCTAssertTrue(courseBack.waitForExistence(timeout: 12))
+        RunLoop.current.run(until: Date().addingTimeInterval(2.6))
+        XCTAssertTrue(courseBack.exists)
+        XCTAssertFalse(next.exists)
+        courseBack.tap()
+        let xp = app.descendants(matching: .any)["home-xp-stat"].firstMatch
+        let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "190 XP", "190 XP"), object: xp)
+        XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
+                       "Reasoning retries must not award XP beyond 3 command successes and completion")
+        capture("log-completed-home-xp", app: app)
     }
 }

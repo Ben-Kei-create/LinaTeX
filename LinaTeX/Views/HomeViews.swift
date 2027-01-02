@@ -288,21 +288,28 @@ private struct ContinueLearningCard: View {
     let lesson: Lesson
     let course: Course
     @ObservedObject var vm: AppViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button { vm.navigateToLesson(lesson, in: course) } label: {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Label("NEXT LESSON", systemImage: "terminal")
-                        .font(.system(.caption, design: .monospaced).weight(.semibold))
+                if dynamicTypeSize == .accessibility5 {
+                    Text("次の学習")
+                        .font(.caption.weight(.semibold))
                         .foregroundColor(ModernTheme.terminalMint)
-                    Spacer(minLength: 0)
-                    HStack(spacing: 4) {
-                        Circle().fill(ModernTheme.terminalMint).frame(width: 5, height: 5)
-                        Circle().fill(ModernTheme.terminalSecondary.opacity(0.55)).frame(width: 5, height: 5)
-                        Circle().fill(ModernTheme.terminalSecondary.opacity(0.3)).frame(width: 5, height: 5)
+                } else {
+                    HStack {
+                        Label("NEXT LESSON", systemImage: "terminal")
+                            .font(.system(.caption, design: .monospaced).weight(.semibold))
+                            .foregroundColor(ModernTheme.terminalMint)
+                        Spacer(minLength: 0)
+                        HStack(spacing: 4) {
+                            Circle().fill(ModernTheme.terminalMint).frame(width: 5, height: 5)
+                            Circle().fill(ModernTheme.terminalSecondary.opacity(0.55)).frame(width: 5, height: 5)
+                            Circle().fill(ModernTheme.terminalSecondary.opacity(0.3)).frame(width: 5, height: 5)
+                        }
+                        .accessibilityHidden(true)
                     }
-                    .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(course.title)
