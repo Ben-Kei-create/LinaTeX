@@ -39,15 +39,15 @@ struct ShellHeader: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .shellFont(.headline, weight: .bold)
-                .foregroundColor(TerminalTheme.textPrimary)
+                .font(ModernFont.headlineMedium)
+                .foregroundColor(ModernTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
             if let subtitle {
                 Text(subtitle)
-                    .shellFont(.caption)
-                    .foregroundColor(TerminalTheme.textSecondary)
+                    .font(ModernFont.caption)
+                    .foregroundColor(ModernTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -55,8 +55,15 @@ struct ShellHeader: View {
     }
 
     private var backButton: some View {
-        Button(trailing, action: action)
-            .buttonStyle(ShellButtonStyle(kind: .outline))
+        Button(action: action) {
+            Label(trailing, systemImage: "chevron.left")
+                .font(.body.weight(.semibold))
+                .foregroundColor(ModernTheme.primary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+            .buttonStyle(.plain)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityLabel("戻る")
     }
@@ -70,15 +77,15 @@ struct ShellHeader: View {
                 }
             } else {
                 HStack(alignment: .center, spacing: 12) {
-                    heading
                     backButton
+                    heading
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(TerminalTheme.bgSecondary)
-        .overlay(Rectangle().fill(TerminalTheme.borderColor).frame(height: 1), alignment: .bottom)
+        .background(ModernTheme.bgCard)
+        .overlay(Rectangle().fill(ModernTheme.border).frame(height: 1), alignment: .bottom)
     }
 
 }

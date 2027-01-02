@@ -1,5 +1,24 @@
 import Foundation
 
+/// First observed reveal and subsequent resolution of one bundled reasoning checkpoint.
+/// No submitted command, selected option, message, timing or learner text is stored.
+enum ReasoningEvidence: String {
+    case firstCorrect
+    case firstIncorrect
+    case laterCorrect
+}
+
+struct ReasoningEvidenceSummary {
+    let eligible: Int
+    let firstCorrect: Int
+    let initialIncorrect: Int
+    let laterCorrect: Int
+    let unresolvedLessons: [String]
+
+    var measured: Int { firstCorrect + initialIncorrect }
+    var unresolved: Int { initialIncorrect - laterCorrect }
+}
+
 // Persists all user progress to UserDefaults so nothing is lost on app close.
 final class ProgressStore {
     static let shared: ProgressStore = {
@@ -25,6 +44,7 @@ final class ProgressStore {
         static let unlockedAchievementIDs = "lt_unlockedAchievementIDs"
         static let totalLessonAttempts = "lt_totalLessonAttempts"
         static let correctAnswers      = "lt_correctAnswers"
+        static let reasoningEvidence   = "lt_reasoningEvidence_v1"
     }
 
     var completedLessonIDs: Set<String> {
@@ -42,6 +62,31 @@ final class ProgressStore {
     func saveGuideProgress(_ progress: LessonDialogueProgress, for lessonID: UUID) {
         guard let data = try? JSONEncoder().encode(progress) else { return }
         defaults.set(data, forKey: "lt_guide_v1_" + lessonID.uuidString)
+    }
+
+    var reasoningEvidence: [String: ReasoningEvidence] {
+        let stored = defaults.dictionary(forKey: Keys.reasoningEvidence) ?? [:]
+        return stored.compactMapValues { value in
+            (value as? String).flatMap(ReasoningEvidence.init(rawValue:))
+        }
+    }
+
+    /// First response is immutable. A later correct reveal resolves a previous
+    /// incorrect response once; repeating a correct answer never adds evidence.
+    @discardableResult
+    func recordReasoningReveal(checkpointID: String, correct: Bool) -> [String: ReasoningEvidence] {
+        var stored = defaults.dictionary(forKey: Keys.reasoningEvidence) ?? [:]
+        let existing = (stored[checkpointID] as? String).flatMap(ReasoningEvidence.init(rawValue:))
+        switch existing {
+        case nil:
+            stored[checkpointID] = (correct ? ReasoningEvidence.firstCorrect : .firstIncorrect).rawValue
+        case .firstIncorrect? where correct:
+            stored[checkpointID] = ReasoningEvidence.laterCorrect.rawValue
+        default:
+            return reasoningEvidence
+        }
+        defaults.set(stored, forKey: Keys.reasoningEvidence)
+        return reasoningEvidence
     }
 
     var totalXP: Int {

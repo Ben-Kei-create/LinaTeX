@@ -741,6 +741,41 @@ struct IdentityPractice: TypedPractice {
     }
 }
 
+/// An explanation of the verified fixture, not a claim about the actual OS.
+struct PermissionEvidenceDiagram {
+    struct Row {
+        let role: String
+        let before: String
+        let after: String
+    }
+    let filename: String
+    let beforeMode: String
+    let afterMode: String
+    let rows: [Row]
+}
+
+struct LogPipelineEvidenceDiagram {
+    let filename: String
+    /// One boolean per fixture line, in original order. No line content is altered.
+    let matchingLines: [Bool]
+    let includesCount: Bool
+    var sourceCount: Int { matchingLines.count }
+    var matchCount: Int { matchingLines.filter { $0 }.count }
+}
+
+extension LogInspectionPractice {
+    /// Do not reveal a filter prediction during the read stage.
+    var pipelineEvidence: LogPipelineEvidenceDiagram? {
+        switch stage {
+        case .read: return nil
+        case .filter:
+            return LogPipelineEvidenceDiagram(filename: filename, matchingLines: lines.map { $0.contains(pattern) }, includesCount: false)
+        case .count:
+            return LogPipelineEvidenceDiagram(filename: filename, matchingLines: lines.map { $0.contains(pattern) }, includesCount: true)
+        }
+    }
+}
+
 /// Numeric Unix permission bits in an in-memory fixture, not a real chmod.
 struct PermissionPractice: TypedPractice {
     let filename: String
@@ -845,6 +880,24 @@ struct PermissionPractice: TypedPractice {
             return "その数値では \(actual) になります。必要なのは \(requiredSummary) です。読み4・書き2・実行1を足し、3桁を再計算しましょう。"
         }
         return "今回は所有者・グループ・その他の権限を3桁の8進数で指定します。各桁は0〜7です。"
+    }
+}
+
+
+extension PermissionPractice {
+    var permissionEvidence: PermissionEvidenceDiagram {
+        let initial = Array(permissionText(before))
+        let updated = Array(permissionText(target))
+        let roles = ["所有者", "グループ", "その他"]
+        let rows = roles.indices.map { index in
+            let start = index * 3
+            return PermissionEvidenceDiagram.Row(
+                role: roles[index],
+                before: String(initial.dropFirst(start).prefix(3)),
+                after: String(updated.dropFirst(start).prefix(3))
+            )
+        }
+        return PermissionEvidenceDiagram(filename: filename, beforeMode: before, afterMode: target, rows: rows)
     }
 }
 

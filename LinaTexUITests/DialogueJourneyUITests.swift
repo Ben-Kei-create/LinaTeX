@@ -486,6 +486,7 @@ final class DialogueJourneyUITests: XCTestCase {
         expectResult("INFO: Server started", in: app)
         expectResult("WARNING: Memory low", in: app)
         expectResult("INFO: Recovered", in: app)
+        XCTAssertFalse(app.buttons["pipeline-diagram-toggle"].exists, "The read stage must not reveal a filtering prediction")
         assertReasoningLocked(in: app)
         tap(app.buttons["scenario-reasoning-choice-2"], in: app)
         XCTAssertFalse(next.isEnabled)
@@ -514,11 +515,29 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertFalse(filterOutput.contains("WARNING:"))
         XCTAssertFalse(reveal.exists, "The filter is the experiment verifying the prior prediction")
         capture("log-filter-evidence", app: app)
+        let pipelineDiagram = app.buttons["pipeline-diagram-toggle"]
+        tap(pipelineDiagram, in: app)
+        let sourceStage = app.descendants(matching: .any)["pipeline-source"].firstMatch
+        let filterStage = app.descendants(matching: .any)["pipeline-filter"].firstMatch
+        XCTAssertTrue(sourceStage.waitForExistence(timeout: 12))
+        XCTAssertEqual(sourceStage.value as? String, "5 行")
+        XCTAssertEqual(filterStage.value as? String, "2 行")
+        XCTAssertFalse(app.descendants(matching: .any)["pipeline-count"].firstMatch.exists)
+        scrollTo(filterStage, in: app)
+        capture("log-filter-diagram", app: app)
+        tap(pipelineDiagram, in: app)
         tap(next, in: app)
 
         // The compact alternative grep ... | wc -l is also a valid exact count.
         enterScenarioCommand("grep ERROR application.log | wc -l", in: app, maximumText: false, screenshotPrefix: "log")
         expectResult("全 5 行のうち、ERROR は 2 行", in: app)
+        tap(pipelineDiagram, in: app)
+        let countStage = app.descendants(matching: .any)["pipeline-count"].firstMatch
+        XCTAssertTrue(countStage.waitForExistence(timeout: 12))
+        XCTAssertEqual(countStage.value as? String, "2")
+        scrollTo(countStage, in: app)
+        capture("log-count-diagram", app: app)
+        tap(pipelineDiagram, in: app)
         assertReasoningLocked(in: app)
         tap(app.buttons["scenario-reasoning-choice-0"], in: app)
         tap(reveal, in: app)
@@ -545,6 +564,36 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
                        "Reasoning retries must not award XP beyond 3 command successes and completion")
         capture("log-completed-home-xp", app: app)
+
+        // This isolated suite answered both log judgments incorrectly first,
+        // then correctly on reconsideration. No other exercise is measured.
+        let statistics = app.buttons["home-statistics"]
+        let homeScroll = app.scrollViews.firstMatch
+        XCTAssertTrue(homeScroll.waitForExistence(timeout: 15))
+        for _ in 0..<8 {
+            if statistics.exists && statistics.isHittable { break }
+            homeScroll.swipeUp()
+        }
+        XCTAssertTrue(statistics.exists && statistics.isHittable, "Statistics must be reachable from home")
+        statistics.tap()
+        let expected = [
+            ("reasoning-evidence-coverage", "2 /"),
+            ("reasoning-evidence-first", "0 / 2 問"),
+            ("reasoning-evidence-reconsidered", "2 / 2 問")
+        ]
+        for (id, label) in expected {
+            let stat = app.descendants(matching: .any)[id].firstMatch
+            let evidence = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", label), object: stat)
+            XCTAssertEqual(XCTWaiter.wait(for: [evidence], timeout: 20), .completed,
+                           "Measured scenario reasoning must stay separate from XP and lesson completion")
+        }
+        let reconsidered = app.descendants(matching: .any)["reasoning-evidence-reconsidered"].firstMatch
+        for _ in 0..<8 {
+            if reconsidered.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(reconsidered.isHittable)
+        capture("log-measured-reasoning-statistics", app: app)
     }
 
     @MainActor
@@ -554,9 +603,22 @@ final class DialogueJourneyUITests: XCTestCase {
         let reveal = app.buttons["scenario-reasoning-reveal"]
         let next = app.buttons["scenario-next-step"]
 
+        let permissionDiagram = app.buttons["permission-diagram-toggle"]
+        XCTAssertFalse(permissionDiagram.exists, "The target permissions must not be shown before execution")
         enterScenarioCommand("chmod 755 publish.sh", in: app, maximumText: false, screenshotPrefix: "permission")
         expectResult("-rw-r--r-- 1 learner qa", in: app)
         expectResult("-rwxr-xr-x 1 learner qa", in: app)
+        tap(permissionDiagram, in: app)
+        let ownerRow = app.descendants(matching: .any)["permission-diagram-row-0"].firstMatch
+        let groupRow = app.descendants(matching: .any)["permission-diagram-row-1"].firstMatch
+        let otherRow = app.descendants(matching: .any)["permission-diagram-row-2"].firstMatch
+        XCTAssertTrue(ownerRow.waitForExistence(timeout: 12))
+        XCTAssertEqual(ownerRow.value as? String, "変更前 rw-、変更後 rwx")
+        XCTAssertEqual(groupRow.value as? String, "変更前 r--、変更後 r-x")
+        XCTAssertEqual(otherRow.value as? String, "変更前 r--、変更後 r-x")
+        scrollTo(groupRow, in: app)
+        capture("permission-mode-diagram", app: app)
+        tap(permissionDiagram, in: app)
         assertReasoningLocked(in: app)
         tap(app.buttons["scenario-reasoning-choice-0"], in: app)
         XCTAssertFalse(next.isEnabled)

@@ -766,3 +766,112 @@ extension AppViewModelTests {
         }
     }
 }
+
+extension AppViewModelTests {
+    @MainActor
+    func testReasoningEvidenceRecordsFirstRevealAndLaterCorrectOnlyAcrossReload() async throws {
+        let suite = "LinaTeX-ReasoningEvidence-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let legacy = UUID().uuidString
+        store.completedLessonIDs = [legacy]
+        store.totalXP = 321
+        store.totalLessonAttempts = 20
+        store.correctAnswers = 20
+        store.unlockedAchievementIDs = ["accuracy_expert"]
+        store.recordReasoningReveal(checkpointID: "old-revision", correct: true)
+
+        let vm = AppViewModel(store: store)
+        let course = try XCTUnwrap(vm.courses.first { $0.chapters.flatMap(\.lessons).contains { $0.title == "ログ解析の実務シナリオ" } })
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "ログ解析の実務シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected scenario") }
+        let first = try XCTUnwrap(scenario.steps.first)
+        let question = try XCTUnwrap(first.reasoningQuestion)
+        XCTAssertGreaterThan(vm.reasoningEvidenceSummary.eligible, 0)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.measured, 0, "Legacy counters and retired revisions cannot fabricate current evidence")
+
+        let parent: AppScreen = .courseDetail(course)
+        let route: AppScreen = .lesson(lesson, course)
+        vm.navigationPath = [parent, route]
+        vm.executeScenarioStep(first, enteredCommand: first.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .correct)
+        var progress = ScenarioReasoningProgress()
+        progress.select(0, for: question)
+        vm.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 0, progress: progress)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.measured, 0, "Selection alone is not a response")
+        progress.reveal(for: question)
+        vm.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 2, progress: progress)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.measured, 0, "A future-step event must not record evidence")
+        for _ in 0..<3 {
+            vm.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 0, progress: progress)
+        }
+        XCTAssertEqual(vm.reasoningEvidenceSummary.measured, 1)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.firstCorrect, 0)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.initialIncorrect, 1)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.unresolved, 1)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.unresolvedLessons, [lesson.title])
+        XCTAssertEqual(vm.totalXP, 321)
+        XCTAssertFalse(vm.isLessonCompleted(lesson))
+
+        vm.navigationPath = [parent]
+        progress.retry()
+        progress.select(question.correctIndex, for: question)
+        progress.reveal(for: question)
+        vm.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 0, progress: progress)
+        XCTAssertEqual(vm.reasoningEvidenceSummary.laterCorrect, 0, "Off-route responses do not record evidence")
+
+        let reopened = AppViewModel(store: store)
+        XCTAssertEqual(reopened.reasoningEvidenceSummary.unresolved, 1)
+        reopened.navigationPath = [parent, route]
+        reopened.executeScenarioStep(first, enteredCommand: first.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        for _ in 0..<3 {
+            reopened.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 0, progress: progress)
+        }
+        let resolved = reopened.reasoningEvidenceSummary
+        XCTAssertEqual(resolved.measured, 1)
+        XCTAssertEqual(resolved.firstCorrect, 0)
+        XCTAssertEqual(resolved.initialIncorrect, 1)
+        XCTAssertEqual(resolved.laterCorrect, 1)
+        XCTAssertEqual(resolved.unresolved, 0)
+        XCTAssertTrue(resolved.unresolvedLessons.isEmpty)
+        XCTAssertEqual(store.totalXP, 321)
+        XCTAssertEqual(store.completedLessonIDs, [legacy])
+        XCTAssertEqual(store.totalLessonAttempts, 20)
+        XCTAssertTrue(store.unlockedAchievementIDs.contains("accuracy_expert"))
+        XCTAssertEqual(store.reasoningEvidence["old-revision"], .firstCorrect)
+
+        // Move through the real subsequent stages. A correct first response
+        // contributes only once even if a later review gets it wrong.
+        reopened.nextStep()
+        let filter = scenario.steps[1]
+        reopened.executeScenarioStep(filter, enteredCommand: filter.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        reopened.nextStep()
+        let count = scenario.steps[2]
+        let report = try XCTUnwrap(count.reasoningQuestion)
+        reopened.executeScenarioStep(count, enteredCommand: count.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        progress.retry()
+        progress.select(report.correctIndex, for: report)
+        progress.reveal(for: report)
+        reopened.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 2, progress: progress)
+        progress.retry()
+        progress.select(0, for: report)
+        progress.reveal(for: report)
+        reopened.recordScenarioReasoningReveal(lesson: lesson, in: course, stepIndex: 2, progress: progress)
+        let final = AppViewModel(store: store).reasoningEvidenceSummary
+        XCTAssertEqual(final.measured, 2)
+        XCTAssertEqual(final.firstCorrect, 1)
+        XCTAssertEqual(final.initialIncorrect, 1)
+        XCTAssertEqual(final.laterCorrect, 1)
+        let raw = try XCTUnwrap(defaults.dictionary(forKey: "lt_reasoningEvidence_v1"))
+        XCTAssertEqual(raw.count, 3)
+        XCTAssertTrue(raw.values.allSatisfy { $0 is String })
+        let currentKeys = raw.keys.filter { $0 != "old-revision" }
+        XCTAssertTrue(currentKeys.allSatisfy { UUID(uuidString: $0) != nil })
+        XCTAssertEqual(store.totalXP, 321, "Evidence is independent of completion and XP")
+    }
+}

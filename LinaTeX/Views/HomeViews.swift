@@ -234,6 +234,7 @@ struct HomeView: View {
                 NavigationLink(destination: StatisticsView(vm: vm)) {
                     toolTile("統計情報", icon: "chart.bar")
                 }
+                .accessibilityIdentifier("home-statistics")
             }
             .buttonStyle(.plain)
         }
@@ -298,23 +299,15 @@ private struct ContinueLearningCard: View {
                         .font(.caption.weight(.semibold))
                         .foregroundColor(ModernTheme.terminalMint)
                 } else {
-                    HStack {
-                        Label("NEXT LESSON", systemImage: "terminal")
-                            .font(.system(.caption, design: .monospaced).weight(.semibold))
-                            .foregroundColor(ModernTheme.terminalMint)
-                        Spacer(minLength: 0)
-                        HStack(spacing: 4) {
-                            Circle().fill(ModernTheme.terminalMint).frame(width: 5, height: 5)
-                            Circle().fill(ModernTheme.terminalSecondary.opacity(0.55)).frame(width: 5, height: 5)
-                            Circle().fill(ModernTheme.terminalSecondary.opacity(0.3)).frame(width: 5, height: 5)
-                        }
-                        .accessibilityHidden(true)
-                    }
+                    Label("次の学習", systemImage: "terminal")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(ModernTheme.terminalMint)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(course.title)
+                    Text(dynamicTypeSize == .accessibility5 ? course.title : "\(course.title) · 目安\(lesson.estimatedMinutes)分")
                         .font(.subheadline)
                         .foregroundColor(ModernTheme.terminalSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(lesson.title)
                         .font(.title2.weight(.bold))
                         .foregroundColor(.white)

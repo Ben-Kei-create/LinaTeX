@@ -42,6 +42,7 @@ class AppViewModel: ObservableObject {
     @Published var streak: Int = 0
     @Published var totalLessonAttempts: Int = 0
     @Published var correctAnswers: Int = 0
+    @Published private(set) var reasoningEvidence: [String: ReasoningEvidence] = [:]
     @Published var unlockedAchievements: Set<String> = []
     @Published var learningProfile: LearningProfile?
     @Published var personalizedRecommendation: PersonalizedRecommendation?
@@ -74,6 +75,55 @@ class AppViewModel: ObservableObject {
 
     private var curriculumLessons: [Lesson] { courses.flatMap(\.chapters).flatMap(\.lessons) }
 
+    /// A checkpoint revision is derived from bundled curriculum data only.
+    /// Changes to a question, answer, or fixture produce a new measurement key;
+    /// older raw evidence stays stored but cannot inflate current statistics.
+    private func reasoningCheckpointID(lesson: Lesson, stepIndex: Int, step: ScenarioStep, question: ScenarioReasoningQuestion) -> String {
+        let bundled = ["reasoning.v1", lesson.id.uuidString, String(stepIndex), step.answer,
+                       step.simulatedOutput, question.prompt, String(question.correctIndex)] + question.choices.map(\.text)
+        let key = bundled.map { "\($0.utf8.count):\($0)" }.joined()
+        return Lesson.stableID(for: key).uuidString
+    }
+
+    var reasoningEvidenceSummary: ReasoningEvidenceSummary {
+        var eligible = 0, firstCorrect = 0, initialIncorrect = 0, laterCorrect = 0
+        var unresolvedLessons = [String]()
+        for lesson in curriculumLessons {
+            guard case .scenario(let scenario) = lesson.content else { continue }
+            var hasUnresolved = false
+            for (index, step) in scenario.steps.enumerated() {
+                guard let question = step.reasoningQuestion else { continue }
+                eligible += 1
+                let id = reasoningCheckpointID(lesson: lesson, stepIndex: index, step: step, question: question)
+                switch reasoningEvidence[id] {
+                case .firstCorrect?: firstCorrect += 1
+                case .firstIncorrect?: initialIncorrect += 1; hasUnresolved = true
+                case .laterCorrect?: initialIncorrect += 1; laterCorrect += 1
+                case nil: break
+                }
+            }
+            if hasUnresolved { unresolvedLessons.append(lesson.title) }
+        }
+        return ReasoningEvidenceSummary(eligible: eligible, firstCorrect: firstCorrect,
+                                        initialIncorrect: initialIncorrect, laterCorrect: laterCorrect,
+                                        unresolvedLessons: unresolvedLessons)
+    }
+
+    /// Record only an actual revealed response to the current scenario step.
+    /// Selection alone, an off-route event, or an unrevealed response is not evidence.
+    func recordScenarioReasoningReveal(lesson: Lesson, in course: Course, stepIndex: Int,
+                                       progress: ScenarioReasoningProgress) {
+        guard navigationPath.last == .lesson(lesson, course),
+              currentLessonState == .correct, scenarioStepsAdvanced == stepIndex,
+              case .scenario(let scenario) = lesson.content, scenario.steps.indices.contains(stepIndex),
+              let question = scenario.steps[stepIndex].reasoningQuestion,
+              progress.revealed, let choice = progress.selectedIndex,
+              question.choices.indices.contains(choice), question.choices.indices.contains(question.correctIndex) else { return }
+        let step = scenario.steps[stepIndex]
+        let id = reasoningCheckpointID(lesson: lesson, stepIndex: stepIndex, step: step, question: question)
+        reasoningEvidence = store.recordReasoningReveal(checkpointID: id, correct: choice == question.correctIndex)
+    }
+
     var estimatedLearningTime: Int {
         curriculumLessons.filter { completedLessons.contains($0.id) }
             .reduce(0) { $0 + $1.estimatedMinutes }
@@ -93,6 +143,7 @@ class AppViewModel: ObservableObject {
         streak = store.streak
         totalLessonAttempts = store.totalLessonAttempts
         correctAnswers = store.correctAnswers
+        reasoningEvidence = store.reasoningEvidence
         unlockedAchievements = store.unlockedAchievementIDs
         checkStreakOnLaunch()
     }

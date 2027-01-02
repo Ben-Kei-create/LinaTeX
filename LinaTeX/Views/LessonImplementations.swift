@@ -89,6 +89,17 @@ struct ScenarioLessonViewImpl: View {
                 isTypedInput: currentStep.typedPractice != nil
             )
 
+            // Show only verified fixture evidence; never preview the answer.
+            if vm.currentLessonState == .correct, let practice = currentStep.typedPractice {
+                if let permission = practice as? PermissionPractice {
+                    PermissionEvidenceCard(diagram: permission.permissionEvidence)
+                        .id("permission-diagram-step-\(currentStepIndex)")
+                } else if let log = practice as? LogInspectionPractice, let diagram = log.pipelineEvidence {
+                    LogPipelineEvidenceCard(diagram: diagram)
+                        .id("pipeline-diagram-step-\(currentStepIndex)")
+                }
+            }
+
             if vm.currentLessonState == .correct, let question = currentStep.reasoningQuestion {
                 reasoningCard(question)
             } else if let practice = currentStep.typedPractice {
@@ -280,7 +291,10 @@ struct ScenarioLessonViewImpl: View {
                     color: course.level.modernColor,
                     disabled: reasoningProgress.selectedIndex == nil
                 ) {
+                    guard !reasoningProgress.revealed else { return }
                     reasoningProgress.reveal(for: question)
+                    vm.recordScenarioReasoningReveal(lesson: lesson, in: course,
+                                                     stepIndex: currentStepIndex, progress: reasoningProgress)
                 }
                 .accessibilityIdentifier("scenario-reasoning-reveal")
             }
@@ -307,6 +321,175 @@ struct ScenarioLessonViewImpl: View {
                 isCompletingStep = false
             }
         }
+    }
+}
+
+// MARK: - Verified fixture diagrams
+
+/// A compact optional explanation keeps the initial reasoning controls
+/// reachable on small screens. Expansion does not affect grading.
+private struct FixtureEvidenceDisclosure<Content: View>: View {
+    let title: String
+    let icon: String
+    let identifier: String
+    @ViewBuilder let content: () -> Content
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: icon)
+                        .foregroundColor(ModernTheme.primary)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .foregroundColor(ModernTheme.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "展開中" : "折りたたみ中")
+            .accessibilityIdentifier(identifier)
+
+            if expanded {
+                content()
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ModernTheme.border))
+    }
+}
+
+private struct PermissionEvidenceCard: View {
+    let diagram: PermissionEvidenceDiagram
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        FixtureEvidenceDisclosure(title: "権限の変化を図で見る", icon: "lock.shield", identifier: "permission-diagram-toggle") {
+            Text(diagram.filename)
+                .font(.system(.subheadline, design: .monospaced))
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("模擬結果：\(diagram.beforeMode) → \(diagram.afterMode)")
+                .font(.headline.monospacedDigit())
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("r 読み取り / w 書き込み / x 実行 / - 権限なし")
+                .font(.caption)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(diagram.rows.indices, id: \.self) { index in
+                let row = diagram.rows[index]
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(row.role)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(ModernTheme.textPrimary)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 4) {
+                            bits("変更前", row.before, changed: false)
+                            bits("変更後", row.after, changed: row.before != row.after)
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            bits("変更前", row.before, changed: false)
+                            Image(systemName: "arrow.right")
+                                .foregroundColor(ModernTheme.textSecondary)
+                                .accessibilityHidden(true)
+                            bits("変更後", row.after, changed: row.before != row.after)
+                        }
+                    }
+                    Text(row.before == row.after ? "変更なし" : "変更あり")
+                        .font(.caption)
+                        .foregroundColor(ModernTheme.textSecondary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ModernTheme.bgSubtle, in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.role)
+                .accessibilityValue("変更前 \(row.before)、変更後 \(row.after)")
+                .accessibilityIdentifier("permission-diagram-row-\(index)")
+            }
+            Text("この図はファイルの権限ビットだけの比較です。")
+                .font(.caption)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func bits(_ title: String, _ value: String, changed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundColor(ModernTheme.textSecondary)
+            Text(value)
+                .font(.system(.title3, design: .monospaced).weight(.semibold))
+                .foregroundColor(changed ? ModernTheme.primary : ModernTheme.textPrimary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct LogPipelineEvidenceCard: View {
+    let diagram: LogPipelineEvidenceDiagram
+
+    var body: some View {
+        FixtureEvidenceDisclosure(title: "データの流れを図で見る", icon: "arrow.triangle.branch", identifier: "pipeline-diagram-toggle") {
+            Text("模擬ログのデータの流れ")
+                .font(.headline)
+                .foregroundColor(ModernTheme.textPrimary)
+            stage(label: diagram.filename, count: "\(diagram.sourceCount) 行", identifier: "pipeline-source")
+            HStack(spacing: 6) {
+                ForEach(diagram.matchingLines.indices, id: \.self) { index in
+                    Image(systemName: diagram.matchingLines[index] ? "checkmark.square.fill" : "square")
+                        .foregroundColor(diagram.matchingLines[index] ? ModernTheme.primary : ModernTheme.textSecondary)
+                }
+            }
+            .accessibilityHidden(true)
+            Text("✓ は ERROR に一致する行（全行の元の順番）")
+                .font(.caption)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "arrow.down").foregroundColor(ModernTheme.textSecondary).accessibilityHidden(true)
+            stage(label: "grep ERROR", count: "\(diagram.matchCount) 行", identifier: "pipeline-filter")
+            if diagram.includesCount {
+                Image(systemName: "arrow.down").foregroundColor(ModernTheme.textSecondary).accessibilityHidden(true)
+                stage(label: "wc -l", count: "\(diagram.matchCount)", identifier: "pipeline-count")
+            }
+            Text("元のログは変更しません。図は処理に渡るデータを表します。")
+                .font(.caption)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func stage(label: String, count: String, identifier: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(.subheadline, design: .monospaced))
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(count)
+                .font(.title2.monospacedDigit().weight(.bold))
+                .foregroundColor(ModernTheme.primary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.bgSubtle, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(count)
+        .accessibilityIdentifier(identifier)
     }
 }
 

@@ -62,6 +62,8 @@ struct StatisticsView: View {
                     .shadow(color: ModernTheme.secondary.opacity(0.25), radius: 16, x: 0, y: 6)
                     .padding(.horizontal, 20)
 
+                    reasoningEvidenceCard
+
                     // Course Progress
                     VStack(alignment: .leading, spacing: 12) {
                         Text("コース別進捗")
@@ -113,8 +115,8 @@ struct StatisticsView: View {
                         VStack(spacing: 12) {
                             ProfileStat(
                                 icon: "target",
-                                label: "正解率・得意／苦手",
-                                value: "未計測：分野別の試行記録がありません。",
+                                label: "全体の正答率・得意／苦手",
+                                value: "未計測：一部の判断問題のみを記録しています。",
                                 color: ModernTheme.primary
                             )
                             ProfileStat(
@@ -152,6 +154,56 @@ struct StatisticsView: View {
             vm.updateLearningProfile()
             vm.updatePersonalizedRecommendation()
         }
+    }
+    private var reasoningEvidenceCard: some View {
+        let evidence = vm.reasoningEvidenceSummary
+        return VStack(alignment: .leading, spacing: 14) {
+            Label("実践の判断問題", systemImage: "lightbulb")
+                .font(ModernFont.headlineMedium)
+                .foregroundColor(ModernTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("対象：シナリオで理由を公開した判断問題だけ。繰り返し回答しても初回の結果は変わりません。")
+                .font(ModernFont.bodySmall)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ProfileStat(icon: "list.number", label: "記録のある問い",
+                        value: "\(evidence.measured) / \(evidence.eligible) 問",
+                        color: ModernTheme.primary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("reasoning-evidence-coverage")
+            ProfileStat(icon: "target", label: "初回の正解",
+                        value: evidence.measured == 0 ? "未計測（回答の公開後に記録）" : "\(evidence.firstCorrect) / \(evidence.measured) 問",
+                        color: ModernTheme.primary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("reasoning-evidence-first")
+            ProfileStat(icon: "arrow.counterclockwise", label: "初回誤答後に正解",
+                        value: evidence.initialIncorrect == 0 ? "対象なし（初回誤答の記録がない）" : "\(evidence.laterCorrect) / \(evidence.initialIncorrect) 問",
+                        color: ModernTheme.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("reasoning-evidence-reconsidered")
+            if evidence.unresolved > 0 {
+                Divider()
+                Text("復習の候補：正解がまだ記録されていない \(evidence.unresolved) 問")
+                    .font(ModernFont.bodyEmphasizedSmall)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(evidence.unresolvedLessons, id: \.self) { title in
+                    Label(title, systemImage: "book")
+                        .font(ModernFont.bodySmall)
+                        .foregroundColor(ModernTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text("コマンド入力・ガイド・クイズの正答率、理解度、学習完了数とは別の記録です。後の正解には別の日の復習も含みます。")
+                .font(ModernFont.captionSmall)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 18).fill(ModernTheme.bgCard))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(ModernTheme.border, lineWidth: 1))
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .contain)
     }
 }
 
