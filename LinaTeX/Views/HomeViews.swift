@@ -39,6 +39,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(ModernTheme.bgPrimary)
+            .accessibilityIdentifier("home-scroll")
             AdBannerView()
         }
         .background(ModernTheme.bgPrimary.ignoresSafeArea())
@@ -220,6 +221,7 @@ struct HomeView: View {
                 Button { vm.navigateToCommandDictionary() } label: {
                     toolTile("コマンド辞典", icon: "book")
                 }
+                .accessibilityIdentifier("home-dictionary")
                 Button {
                     if let random = vm.randomUncompletedLesson() {
                         vm.navigateToLesson(random.lesson, in: random.course)

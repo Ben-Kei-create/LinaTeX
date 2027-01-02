@@ -5,14 +5,28 @@ struct CommandDictionaryView: View {
     @State private var searchText = ""
     @State private var selectedCategory: CommandDictionaryCategory = .all
 
-    private var filteredEntries: [LinuxCommandEntry] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    @State private var showsQuickReference = false
 
-        return linuxCommandDictionary.filter { entry in
+    private var query: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var hasFilters: Bool { !query.isEmpty || selectedCategory != .all }
+
+    private var filteredEntries: [LinuxCommandEntry] {
+        let matches = linuxCommandDictionary.filter { entry in
             let categoryMatches = selectedCategory == .all || entry.category == selectedCategory
-            let queryMatches = query.isEmpty || entry.searchText.contains(query)
-            return categoryMatches && queryMatches
+            return categoryMatches && (query.isEmpty || entry.searchText.contains(query))
         }
+        guard !query.isEmpty else { return matches }
+        // Prefer typing an exact command over incidental references to it.
+        return matches.filter { $0.command.lowercased() == query }
+            + matches.filter { $0.command.lowercased() != query }
+    }
+
+    private func resetFilters() {
+        searchText = ""
+        selectedCategory = .all
     }
 
     var body: some View {
@@ -22,7 +36,6 @@ struct CommandDictionaryView: View {
             VStack(spacing: 0) {
                 ShellHeader(
                     title: "Linuxコマンド辞典",
-                    subtitle: "\(filteredEntries.count)件 / 基本から実務まで",
                     trailing: "戻る",
                     action: {
                         vm.goBack()
@@ -38,15 +51,14 @@ struct CommandDictionaryView: View {
                             categories: CommandDictionaryCategory.allCases
                         )
 
-                        QuickReferencePanel()
+                        if !hasFilters {
+                            quickReferenceDisclosure
+                        }
 
-                        Text("コマンド一覧")
-                            .font(.headline)
-                            .foregroundColor(ModernTheme.textPrimary)
-                            .accessibilityAddTraits(.isHeader)
+                        resultHeader
 
                         if filteredEntries.isEmpty {
-                            EmptyDictionaryResultView()
+                            EmptyDictionaryResultView(reset: resetFilters)
                         } else {
                             LazyVStack(spacing: 10) {
                                 ForEach(filteredEntries) { entry in
@@ -57,7 +69,11 @@ struct CommandDictionaryView: View {
                     }
                     .padding(16)
                     .padding(.bottom, 28)
+                    .frame(maxWidth: 680)
+                    .frame(maxWidth: .infinity)
                 }
+                .accessibilityIdentifier("dictionary-scroll")
+                .scrollDismissesKeyboard(.interactively)
             }
         }
         .navigationBarBackButtonHidden(true)
@@ -68,10 +84,60 @@ struct CommandDictionaryView: View {
             }
         }
     }
+
+    private var resultHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(hasFilters ? "検索結果" : "コマンド一覧")
+                .font(.title3.weight(.bold))
+                .foregroundColor(ModernTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(selectedCategory.rawValue) · \(filteredEntries.count)件 / 全\(linuxCommandDictionary.count)件")
+                .font(.subheadline.monospacedDigit())
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("dictionary-result-count")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var quickReferenceDisclosure: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                showsQuickReference.toggle()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "terminal")
+                        .foregroundColor(ModernTheme.primary)
+                        .accessibilityHidden(true)
+                    Text("よく使う流れ")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: showsQuickReference ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(ModernTheme.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("dictionary-quick-reference")
+            .accessibilityValue(showsQuickReference ? "展開中" : "折りたたみ中")
+            if showsQuickReference {
+                QuickReferencePanel()
+            }
+        }
+        .padding(.horizontal, 12)
+        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ModernTheme.border, lineWidth: 1))
+    }
 }
 
 private struct DictionarySearchPanel: View {
     @Binding var searchText: String
+    @FocusState private var isSearchFocused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -84,6 +150,11 @@ private struct DictionarySearchPanel: View {
                 .autocorrectionDisabled()
                 .font(ModernFont.bodyMedium)
                 .foregroundColor(ModernTheme.textPrimary)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("dictionary-search")
+                .focused($isSearchFocused)
+                .submitLabel(.search)
+                .onSubmit { isSearchFocused = false }
 
             if !searchText.isEmpty {
                 Button {
@@ -115,38 +186,67 @@ private struct DictionarySearchPanel: View {
 private struct CategoryFilterBar: View {
     @Binding var selectedCategory: CommandDictionaryCategory
     let categories: [CommandDictionaryCategory]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+        if dynamicTypeSize.isAccessibilitySize {
+            Menu {
                 ForEach(categories) { category in
                     Button {
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            selectedCategory = category
-                        }
+                        selectedCategory = category
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: category.icon)
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(category.rawValue)
-                                .font(ModernFont.labelSmall)
-                                .fontWeight(.semibold)
-                                .lineLimit(1)
-                        }
-                        .foregroundColor(selectedCategory == category ? ModernTheme.primary : ModernTheme.textSecondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selectedCategory == category ? ModernTheme.primarySoft : ModernTheme.bgSubtle)
-                        )
+                        Label(category.rawValue, systemImage: selectedCategory == category ? "checkmark" : category.icon)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selectedCategory == category ? .isSelected : [])
                 }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("カテゴリ: \(selectedCategory.rawValue)")
+                        .font(.body.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .accessibilityHidden(true)
+                }
+                .foregroundColor(ModernTheme.primary)
+                .padding(12)
+                .frame(minHeight: 44)
+                .background(ModernTheme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 2)
+            .accessibilityIdentifier("dictionary-category-menu")
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(categories) { category in
+                        Button {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                selectedCategory = category
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: selectedCategory == category ? "checkmark" : category.icon)
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(category.rawValue)
+                                    .font(ModernFont.labelSmall)
+                                    .fontWeight(.semibold)
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(selectedCategory == category ? ModernTheme.primary : ModernTheme.textSecondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 44)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(selectedCategory == category ? ModernTheme.primarySoft : ModernTheme.bgSubtle)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selectedCategory == category ? .isSelected : [])
+                        .accessibilityIdentifier("dictionary-category-\(category.id)")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         }
     }
 }
@@ -160,10 +260,6 @@ private struct QuickReferencePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("よく使う流れ")
-                .font(ModernFont.labelMedium)
-                .foregroundColor(ModernTheme.textSecondary)
-
             ForEach(references, id: \.0) { item in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(item.0)
@@ -260,6 +356,7 @@ private struct CommandDictionaryCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("dictionary-entry-\(entry.command)")
             .accessibilityValue(isExpanded ? "展開中" : "折りたたみ中")
             .accessibilityHint(isExpanded ? "詳細を閉じる" : "詳細を表示する")
 
@@ -356,14 +453,28 @@ private struct RelatedCommandRow: View {
 }
 
 private struct EmptyDictionaryResultView: View {
+    let reset: () -> Void
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("該当するコマンドが見つかりません")
                 .font(.headline)
                 .foregroundColor(ModernTheme.textPrimary)
-            Text("短い単語やカテゴリで探してみてください。")
+            Text("短い単語で探すか、条件を解除して一覧に戻りましょう。")
                 .font(.subheadline)
                 .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: reset) {
+                Label("検索条件を解除", systemImage: "arrow.counterclockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(ModernTheme.onAccent)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(ModernTheme.primary, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("dictionary-reset")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modernCard(padding: 14, cornerRadius: 14)

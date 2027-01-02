@@ -8,8 +8,9 @@ struct ContentView: View {
     init() {
         let model = AppViewModel()
         #if DEBUG
-        // UI tests start on a real curriculum screen with their own defaults suite.
-        if ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SUITE"]?.hasPrefix("LinaTeX-UITest-") == true {
+        // Isolated UI tests may start from Home or a real curriculum screen.
+        if ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SUITE"]?.hasPrefix("LinaTeX-UITest-") == true,
+           ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SCENARIO"] != "home" {
             let title: String
             switch ProcessInfo.processInfo.environment["LINATEX_UI_TEST_SCENARIO"] {
             case "storage": title = "ディスク容量の管理"

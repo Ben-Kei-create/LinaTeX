@@ -3,7 +3,7 @@ import XCTest
 final class DialogueJourneyUITests: XCTestCase {
     private var maximumTextJourney = false
     @MainActor
-    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false, permission: Bool = false, files: Bool = false) -> XCUIApplication {
+    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false, permission: Bool = false, files: Bool = false, home: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         maximumTextJourney = maximumText
         let app = XCUIApplication()
@@ -14,6 +14,7 @@ final class DialogueJourneyUITests: XCTestCase {
         else if log { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "log" }
         else if permission { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "permission" }
         else if files { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "files" }
+        else if home { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "home" }
         app.launch()
         return app
     }
@@ -646,4 +647,54 @@ final class DialogueJourneyUITests: XCTestCase {
                        "Reasoning retries must not award extra XP")
         capture("files-completed-home-xp", app: app)
     }
+    // Exercise the user's actual Home → Dictionary entry point. The
+    // isolated launch only skips the other test fixtures, not navigation.
+    @MainActor
+    func testDictionarySearchPrioritizesExactCommandAndClearsEmptyResult() {
+        let app = launch(home: true)
+        let home = app.scrollViews["home-scroll"]
+        XCTAssertTrue(home.waitForExistence(timeout: 12))
+        let dictionary = app.buttons["home-dictionary"]
+        for _ in 0..<10 where !dictionary.isHittable { home.swipeUp() }
+        XCTAssertTrue(dictionary.isHittable)
+        dictionary.tap()
+        let scroll = app.scrollViews["dictionary-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 12))
+        let search = app.textFields["dictionary-search"]
+        let reference = app.buttons["dictionary-quick-reference"]
+        XCTAssertTrue(search.isHittable)
+        XCTAssertTrue(reference.isHittable)
+        XCTAssertEqual(reference.value as? String, "折りたたみ中")
+        capture("dictionary-before-search", app: app)
+
+        search.tap()
+        search.typeText("grep\n")
+        let grep = app.buttons["dictionary-entry-grep"]
+        XCTAssertTrue(grep.waitForExistence(timeout: 12))
+        XCTAssertFalse(reference.exists, "Search must not be obstructed by reference examples")
+        let visibleResult = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: grep)
+        XCTAssertEqual(XCTWaiter.wait(for: [visibleResult], timeout: 10), .completed,
+                       "The exact command should be visible without scrolling")
+        capture("dictionary-exact-hit", app: app)
+        grep.tap()
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "展開中"), object: grep)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 10), .completed)
+        capture("dictionary-expanded-hit", app: app)
+
+        let clear = app.buttons["検索文字を消去"]
+        XCTAssertTrue(clear.isHittable)
+        clear.tap()
+        search.tap()
+        search.typeText("zzlinatexnotfoundzz\n")
+        let reset = app.buttons["dictionary-reset"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 12))
+        for _ in 0..<6 where !reset.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(reset.isHittable)
+        capture("dictionary-empty-result", app: app)
+        reset.tap()
+        XCTAssertTrue(reference.waitForExistence(timeout: 12))
+        XCTAssertFalse(reset.exists)
+        capture("dictionary-reset-result", app: app)
+    }
+
 }
