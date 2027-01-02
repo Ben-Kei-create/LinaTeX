@@ -191,6 +191,22 @@ extension TypedPractice {
     }
 }
 
+/// A diagram of the same bounded fixture used for terminal output.
+struct FileTransferDiagram {
+    struct Slot: Equatable {
+        let role: String
+        let path: String
+        let exists: Bool
+        /// Nil means this exercise does not verify the file contents.
+        let content: String?
+    }
+    let operation: String
+    let before: [Slot]
+    let after: [Slot]
+    let sourceRemains: Bool
+    let evidence: String
+}
+
 /// Local teaching exercise, not a shell parser or a filesystem API.
 /// Only the two plain filenames shown in the exercise are accepted.
 struct CopyPractice: TypedPractice {
@@ -203,10 +219,24 @@ struct CopyPractice: TypedPractice {
     var command: String { "cp \(source) \(destination)" }
 
     // A tiny deterministic fixture illustrates the before/after state without touching disk.
-    var simulatedOutput: String {
-        let initialFiles = [source: "mode=development"]
+    private var initialFiles: [String: String] { [source: "mode=development"] }
+    private var copiedFiles: [String: String] {
         var files = initialFiles
         files[destination] = files[source]
+        return files
+    }
+    var transferDiagram: FileTransferDiagram {
+        func slots(_ files: [String: String]) -> [FileTransferDiagram.Slot] {
+            [("コピー元", source), ("コピー先", destination)].map { item in
+                .init(role: item.0, path: item.1, exists: files[item.1] != nil, content: files[item.1])
+            }
+        }
+        return FileTransferDiagram(operation: "コピー（cp）", before: slots(initialFiles),
+                                   after: slots(copiedFiles), sourceRemains: copiedFiles[source] != nil,
+                                   evidence: "ls で元と控えが残り、cat で両方の内容が同じだと確認しました。")
+    }
+    var simulatedOutput: String {
+        let files = copiedFiles
         let list = files.keys.sorted().joined(separator: "  ")
         return """
         user@linux:~/project$ ls
@@ -260,13 +290,29 @@ struct MovePractice: TypedPractice {
     var reflectionPrompt: String { "移動と複製では、実行後に元の場所に残るファイルはどう違いますか？" }
     var reflectionExplanation: String { "整理のために移動するなら、元の場所には残さず、移動先に同じファイルがあることを確認します。複製とは目的が違います。" }
 
-    var simulatedOutput: String {
-        var current = [source]
+    private var initialCurrent: [String] { [source] }
+    private var movedFiles: (current: [String], archived: [String]) {
+        var current = initialCurrent
         var archived: [String] = []
-        let before = current.joined(separator: "  ")
         if let index = current.firstIndex(of: source) {
             archived.append(current.remove(at: index))
         }
+        return (current, archived)
+    }
+    var transferDiagram: FileTransferDiagram {
+        func slots(current: [String], archived: [String]) -> [FileTransferDiagram.Slot] {
+            [.init(role: "移動元", path: source, exists: current.contains(source), content: nil),
+             .init(role: "移動先", path: directory + "/" + source, exists: archived.contains(source), content: nil)]
+        }
+        let moved = movedFiles
+        return FileTransferDiagram(operation: "移動（mv）", before: slots(current: initialCurrent, archived: []),
+                                   after: slots(current: moved.current, archived: moved.archived),
+                                   sourceRemains: moved.current.contains(source),
+                                   evidence: "ls と移動先の一覧から、元の場所にはなく移動先にあることを確認しました。")
+    }
+    var simulatedOutput: String {
+        let (current, archived) = movedFiles
+        let before = initialCurrent.joined(separator: "  ")
         return """
         user@linux:~/project$ ls
         \(before)  \(directory)/

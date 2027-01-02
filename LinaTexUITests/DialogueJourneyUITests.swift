@@ -162,6 +162,22 @@ final class DialogueJourneyUITests: XCTestCase {
         capture("standard-guide-combined-prompt", app: app)
         finishGuide(in: app, screenshotPrefix: "standard")
 
+        // Before the command, the visual fixture shows only the initial files.
+        let oldSource = app.descendants(matching: .any)["file-before-0"].firstMatch
+        let oldCopy = app.descendants(matching: .any)["file-before-1"].firstMatch
+        let newCopy = app.descendants(matching: .any)["file-after-1"].firstMatch
+        XCTAssertTrue(oldSource.waitForExistence(timeout: 15))
+        XCTAssertTrue(oldSource.label.contains("config.txt"))
+        XCTAssertTrue((oldSource.value as? String ?? "").contains("mode=development"))
+        XCTAssertEqual(oldCopy.value as? String, "ファイルなし")
+        XCTAssertFalse(newCopy.exists, "Do not preview successful output before the command")
+        // Deliberately make the move-like prediction, then compare with verified copy.
+        let predictsMove = app.buttons["file-predict-moves"]
+        tap(predictsMove, in: app)
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "選択中"), object: predictsMove)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 15), .completed)
+        capture("standard-copy-before-diagram", app: app)
+
         let field = app.textFields["practice-command"]
         tap(field, in: app)
         let wrong = "cp config_backup.txt config.txt"
@@ -176,6 +192,7 @@ final class DialogueJourneyUITests: XCTestCase {
         capture("standard-command-entry", app: app)
         field.typeText("\n")
         expectResult("コピー元とコピー先が逆", in: app)
+        XCTAssertFalse(newCopy.exists, "An invalid command must not reveal a successful after diagram")
         XCTAssertTrue(guideFooter.waitForExistence(timeout: 20), "Tabs must return after keyboard dismissal")
         XCTAssertTrue(adPreview.waitForExistence(timeout: 20), "Ad preview must return after keyboard dismissal")
         capture("standard-reversed-arguments", app: app)
@@ -192,6 +209,17 @@ final class DialogueJourneyUITests: XCTestCase {
         expectResult("config.txt  config_backup.txt", in: app)
         expectResult("元と控えの内容は同じ", in: app)
         capture("standard-verified-copy", app: app)
+        let newSource = app.descendants(matching: .any)["file-after-0"].firstMatch
+        XCTAssertTrue(newCopy.waitForExistence(timeout: 15))
+        XCTAssertTrue(newSource.label.contains("config.txt"))
+        XCTAssertTrue(newCopy.label.contains("config_backup.txt"))
+        XCTAssertEqual(newSource.value as? String, "ファイルあり、内容 mode=development")
+        XCTAssertEqual(newCopy.value as? String, newSource.value as? String)
+        let comparison = app.descendants(matching: .any)["file-diagram-prediction-result"].firstMatch
+        XCTAssertTrue(comparison.waitForExistence(timeout: 15))
+        XCTAssertTrue(comparison.label.contains("予想と違いました"))
+        scrollTo(comparison, in: app)
+        capture("standard-copy-after-diagram", app: app)
         let finish = app.buttons["practice-finish"]
         let courseBack = app.buttons["コース一覧に戻る"]
         tap(finish, in: app)
@@ -219,6 +247,10 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertTrue(courseBack.exists)
         XCTAssertFalse(app.buttons["practice-finish"].exists)
         capture("standard-returned-course", app: app)
+        let nextLesson = app.buttons["course-next-lesson"]
+        XCTAssertTrue(nextLesson.waitForExistence(timeout: 15))
+        XCTAssertTrue(nextLesson.label.contains("カーネル・ディストリビューション・GNU"),
+                      "Course recommendation must point to the first unfinished lesson")
 
         // A repeated UI confirmation must not duplicate either the one-time
         // 50 XP command reward or the 100 XP lesson completion.

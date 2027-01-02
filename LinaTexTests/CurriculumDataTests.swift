@@ -253,6 +253,27 @@ extension CurriculumDataTests {
 
 extension CurriculumDataTests {
     @MainActor
+    func testCopyAndMoveDiagramsShareTheirTerminalFixtures() {
+        let copy = CopyPractice(source: "config.txt", destination: "config_backup.txt")
+        let moved = MovePractice(source: "draft.log", directory: "records")
+        let copyDiagram = copy.transferDiagram
+        XCTAssertEqual(copyDiagram.before.map(\.exists), [true, false])
+        XCTAssertEqual(copyDiagram.after.map(\.exists), [true, true])
+        XCTAssertTrue(copyDiagram.sourceRemains)
+        XCTAssertEqual(copyDiagram.after[0].content, copyDiagram.after[1].content)
+        XCTAssertEqual(copyDiagram.after[1].content, "mode=development")
+        XCTAssertTrue(copy.simulatedOutput.contains(copyDiagram.after[1].path))
+        XCTAssertTrue(copy.simulatedOutput.contains(copyDiagram.after[1].content ?? "missing"))
+        let moveDiagram = moved.transferDiagram
+        XCTAssertEqual(moveDiagram.before.map(\.exists), [true, false])
+        XCTAssertEqual(moveDiagram.after.map(\.exists), [false, true])
+        XCTAssertFalse(moveDiagram.sourceRemains)
+        XCTAssertEqual(moveDiagram.after[1].path, "records/draft.log")
+        XCTAssertNil(moveDiagram.after[1].content, "The move fixture verifies location, not file bytes")
+        XCTAssertTrue(moved.simulatedOutput.contains("$ ls records/\ndraft.log"))
+    }
+
+    @MainActor
     func testCopyPracticeRequiresBothArgumentsInCorrectOrder() throws {
         let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
         let typed = lessons.compactMap { lesson -> (Lesson, QuestLesson)? in

@@ -72,7 +72,7 @@ final class StableProgressTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ProgressStore(defaults: defaults)
         let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
-        store.completedLessonIDs = Array(lessons.prefix(4)).map { $0.id.uuidString }
+        store.completedLessonIDs = Set(lessons.prefix(4).map { $0.id.uuidString })
         store.totalLessonAttempts = 20
         store.correctAnswers = 20
         let vm = AppViewModel(store: store)
@@ -97,7 +97,7 @@ final class StableProgressTests: XCTestCase {
         let store = ProgressStore(defaults: defaults)
         let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
         XCTAssertGreaterThan(lessons.count, 4)
-        store.completedLessonIDs = Array(lessons.prefix(2)).map { $0.id.uuidString }
+        store.completedLessonIDs = Set(lessons.prefix(2).map { $0.id.uuidString })
         let vm = AppViewModel(store: store)
         let expectedIDs = Array(lessons.dropFirst(2).prefix(3)).map(\.id)
         XCTAssertEqual(AdaptivePathGenerator.generateNextLessons(vm).map(\.id), expectedIDs)
@@ -112,6 +112,23 @@ final class StableProgressTests: XCTestCase {
         vm.completedLessons = Set(lessons.map(\.id))
         XCTAssertNil(RecommendationEngine.getRecommendation(vm))
         XCTAssertTrue(AdaptivePathGenerator.generateNextLessons(vm).isEmpty)
+    }
+
+    @MainActor
+    func testCourseNextLessonStaysWithinCourseAndDisappearsAtCompletion() throws {
+        let course = try XCTUnwrap(comprehensiveAllCourses.first)
+        let lessons = course.chapters.flatMap(\.lessons)
+        XCTAssertGreaterThan(lessons.count, 2)
+        let foreignID = UUID()
+        let before = CourseStudyOverview(course: course, completedIDs: [foreignID, lessons[0].id])
+        XCTAssertEqual(before.completedCount, 1)
+        XCTAssertEqual(before.totalLessons, lessons.count)
+        XCTAssertEqual(before.nextLesson?.id, lessons[1].id)
+
+        let allIDs = Set(lessons.map(\.id)).union([foreignID])
+        let after = CourseStudyOverview(course: course, completedIDs: allIDs)
+        XCTAssertEqual(after.completedCount, lessons.count)
+        XCTAssertNil(after.nextLesson)
     }
 
 }
