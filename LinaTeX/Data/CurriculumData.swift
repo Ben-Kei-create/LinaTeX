@@ -160,7 +160,7 @@ let basicsCourseLessons: [Lesson] = [
         estimatedMinutes: 15,
         content: .scenario(ScenarioLesson(
             setup: "新しいレビュー用プロジェクトを整理します。settings.ini は後で編集するため控えが必要です。session.tmp は後で調査するので archive/ に保管し、scratch.log は確認済みの不要な試験ログです。README.md は残します。すべて模擬ファイルです。",
-            goal: "残す・移す・取り除くという異なる目的を見極め、各操作後の状態を確かめる",
+            goal: "残す・移す・取り除くという目的を見極め、控えの確認と削除対象の判断をしてから次の操作へ進む",
             steps: [
                 ScenarioStep(
                     prompt: "編集前の settings.ini を残し、同じ中身の snapshot.ini を新しく用意します。実行後、元と控えは両方あるでしょうか？",
@@ -168,7 +168,8 @@ let basicsCourseLessons: [Lesson] = [
                     answer: transferBackupPractice.command,
                     options: [],
                     simulatedOutput: transferBackupPractice.simulatedOutput,
-                    typedPractice: transferBackupPractice
+                    typedPractice: transferBackupPractice,
+                    reasoningQuestion: transferBackupPractice.reasoningQuestion
                 ),
                 ScenarioStep(
                     prompt: "session.tmp は後で調査します。元の場所には残さず、既存の archive/ に保管してください。設定と控えには触れません。",
@@ -176,7 +177,8 @@ let basicsCourseLessons: [Lesson] = [
                     answer: transferArchivePractice.command,
                     options: [],
                     simulatedOutput: transferArchivePractice.simulatedOutput,
-                    typedPractice: transferArchivePractice
+                    typedPractice: transferArchivePractice,
+                    reasoningQuestion: transferArchivePractice.reasoningQuestion
                 ),
                 ScenarioStep(
                     prompt: "scratch.log は不要だと確認済みです。この1件だけを取り除き、設定・控え・README・保管したログは残してください。ワイルドカードや強制オプションは不要です。",

@@ -962,6 +962,39 @@ struct FileOrganizationPractice: TypedPractice {
         return names.isEmpty ? "(空)" : names.joined(separator: "  ")
     }
 
+    var reasoningQuestion: ScenarioReasoningQuestion? {
+        switch stage {
+        case .backup:
+            return ScenarioReasoningQuestion(
+                prompt: "ls に元の \(original) と \(backup) が残り、模擬確認では内容も同じでした。担当者から『元を編集してもよい？』と聞かれたら、どう答えますか？",
+                choices: [
+                    .init(text: "ファイル名が二つ表示されれば、中身を確認する必要はない。",
+                          feedback: "ls の名前一覧だけでは同じ内容が保存されたかは分かりません。サイズが同じでも内容の一致は保証できないので、実端末では cmp 等で比較してから編集します。"),
+                    .init(text: "この模擬確認では元と控えの内容が一致。控えを残したまま元を編集する。",
+                          feedback: "元の設定と編集前の控えが別の名前で残り、教材では内容の一致も確認しました。実端末では内容と復元できるかを確認し、障害対策には別媒体なども検討します。同じ場所の控えだけで完全なバックアップとは言えません。"),
+                    .init(text: "控えができたので、元の設定は消しても問題ない。",
+                          feedback: "元の \(original) は編集対象として必要です。控えは元を失ったときの復元用であり、元の削除や置き換えは今回の目的にありません。")
+                ],
+                correctIndex: 1
+            )
+        case .archive:
+            return ScenarioReasoningQuestion(
+                prompt: "保管先には \(log) があり、設定・控え・README も残っています。次に不要ファイルを取り除く前に、どれを対象にして何を確かめるべきですか？",
+                choices: [
+                    .init(text: "拡張子が .tmp の \(directory)/\(log) も不要と考え、消す。",
+                          feedback: "拡張子だけでは不要と判断できません。このログは後で調査するため保管しました。保管先にあることは削除の許可ではありません。"),
+                    .init(text: "元と同じ内容なので、控えの \(backup) を消す。",
+                          feedback: "控えはこれから元を編集するために作ったものです。今の内容が同じでも、編集後の復元に必要になるため残します。"),
+                    .init(text: "不要と確認済みの \(disposable) だけ。場所・名前・削除許可を確認してから実行する。",
+                          feedback: "今回、削除してよいのは確認済みの \(disposable) 一件です。実端末の rm は通常のゴミ箱を経由しないため、現在地と対象名、必要性・保存方針、許可を確認し、ワイルドカードや強制削除で範囲を広げません。")
+                ],
+                correctIndex: 2
+            )
+        case .cleanup:
+            return nil
+        }
+    }
+
     var simulatedOutput: String {
         var files = initialFiles
         switch stage {

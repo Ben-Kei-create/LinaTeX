@@ -561,6 +561,45 @@ extension CurriculumDataTests {
 
 extension CurriculumDataTests {
     @MainActor
+    func testFileOrganizationReasoningVerifiesBackupAndScopesDeletionBeforeCleanup() throws {
+        let lesson = try XCTUnwrap(comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+            .first { $0.title == "ファイル操作の複合シナリオ" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected file organization scenario") }
+        let copy = try XCTUnwrap(scenario.steps[0].reasoningQuestion)
+        let beforeCleanup = try XCTUnwrap(scenario.steps[1].reasoningQuestion)
+        XCTAssertNil(scenario.steps[2].reasoningQuestion)
+        XCTAssertEqual(copy.correctIndex, 1)
+        XCTAssertTrue(copy.prompt.contains("settings.ini"))
+        XCTAssertTrue(copy.prompt.contains("snapshot.ini"))
+        XCTAssertTrue(copy.choices[0].feedback.contains("内容の一致"))
+        XCTAssertTrue(copy.choices[1].feedback.contains("別媒体"))
+        XCTAssertTrue(copy.choices[2].feedback.contains("削除や置き換え"))
+        XCTAssertEqual(beforeCleanup.correctIndex, 2)
+        XCTAssertTrue(beforeCleanup.choices[0].text.contains("archive/session.tmp"))
+        XCTAssertTrue(beforeCleanup.choices[0].feedback.contains("拡張子だけ"))
+        XCTAssertTrue(beforeCleanup.choices[1].feedback.contains("復元"))
+        XCTAssertTrue(beforeCleanup.choices[2].text.contains("scratch.log"))
+        XCTAssertTrue(beforeCleanup.choices[2].feedback.contains("削除してよい"))
+        XCTAssertTrue(beforeCleanup.choices[2].feedback.contains("許可"))
+        for question in [copy, beforeCleanup] {
+            var progress = ScenarioReasoningProgress()
+            XCTAssertFalse(progress.canAdvance(for: question))
+            XCTAssertNil(progress.feedback(for: question))
+            for wrong in question.choices.indices where wrong != question.correctIndex {
+                progress.select(wrong, for: question)
+                XCTAssertNil(progress.feedback(for: question))
+                progress.reveal(for: question)
+                XCTAssertEqual(progress.feedback(for: question), question.choices[wrong].feedback)
+                XCTAssertFalse(progress.canAdvance(for: question))
+                progress.retry()
+            }
+            progress.select(question.correctIndex, for: question)
+            XCTAssertFalse(progress.canAdvance(for: question))
+            progress.reveal(for: question)
+            XCTAssertTrue(progress.canAdvance(for: question))
+        }
+    }
+
     func testFileOrganizationTransferPreservesAndMovesOnlyIntendedFiles() throws {
         let all = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
         let lesson = try XCTUnwrap(all.first { $0.title == "ファイル操作の複合シナリオ" })

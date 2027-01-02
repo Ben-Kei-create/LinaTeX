@@ -20,7 +20,7 @@ struct PrimaryActionButton: View {
     let action: () -> Void
 
     var fillColor: Color {
-        if disabled { return ModernTheme.bgSubtle }
+        if disabled { return ModernTheme.bgCard }
         switch style {
         case .primary: return color
         case .secondary: return ModernTheme.bgSubtle
@@ -50,8 +50,11 @@ struct PrimaryActionButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon)
+                // A blocked action must not look like an available secondary
+                // action (e.g. retry). Preserve the hourglass while executing.
+                Image(systemName: disabled && icon != "hourglass" ? "lock.fill" : icon)
                     .font(.system(size: 13, weight: .semibold))
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(ModernFont.bodyEmphasizedSmall)
             }
@@ -62,6 +65,12 @@ struct PrimaryActionButton: View {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(fillColor)
             )
+            .overlay {
+                if disabled {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(ModernTheme.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                }
+            }
             .foregroundColor(foregroundColor)
             .shadow(color: shadowColor.opacity(0.2), radius: 3, x: 0, y: 1)
         }
