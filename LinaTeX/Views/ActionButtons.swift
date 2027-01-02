@@ -73,6 +73,9 @@ struct PrimaryActionButton: View {
             }
             .foregroundColor(foregroundColor)
             .shadow(color: shadowColor.opacity(0.2), radius: 3, x: 0, y: 1)
+            // Make the complete visible action tappable, including padding
+            // and the space around its label inside a scrolling lesson.
+            .contentShape(Rectangle())
         }
         .disabled(disabled)
     }

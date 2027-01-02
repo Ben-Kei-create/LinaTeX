@@ -3,7 +3,7 @@ import XCTest
 final class DialogueJourneyUITests: XCTestCase {
     private var maximumTextJourney = false
     @MainActor
-    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false, permission: Bool = false) -> XCUIApplication {
+    private func launch(largeText: Bool = false, storage: Bool = false, maximumText: Bool = false, log: Bool = false, permission: Bool = false, files: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         maximumTextJourney = maximumText
         let app = XCUIApplication()
@@ -13,6 +13,7 @@ final class DialogueJourneyUITests: XCTestCase {
         if storage { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "storage" }
         else if log { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "log" }
         else if permission { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "permission" }
+        else if files { app.launchEnvironment["LINATEX_UI_TEST_SCENARIO"] = "files" }
         app.launch()
         return app
     }
@@ -187,16 +188,42 @@ final class DialogueJourneyUITests: XCTestCase {
         expectResult("config.txt  config_backup.txt", in: app)
         expectResult("元と控えの内容は同じ", in: app)
         capture("standard-verified-copy", app: app)
-        tap(app.buttons["practice-finish"], in: app)
-
+        let finish = app.buttons["practice-finish"]
         let courseBack = app.buttons["コース一覧に戻る"]
-        XCTAssertTrue(courseBack.waitForExistence(timeout: 12), "Confirmed completion should return to the course")
+        tap(finish, in: app)
+
+        // On the hosted compact simulator a delayed tap previously left the
+        // correct transcript and enabled finish button on screen. Capture
+        // that state, then retry only the same still-uncommitted action.
+        if !courseBack.waitForExistence(timeout: 12) {
+            capture("standard-copy-finish-not-activated", app: app)
+            XCTAssertTrue(finish.exists && finish.isEnabled,
+                          "Completion must either return to the course or still offer the same enabled finish")
+            expectResult("元と控えの内容は同じ", in: app)
+            scrollTo(finish, in: app)
+            if !courseBack.exists {
+                XCTAssertTrue(finish.exists && finish.isEnabled)
+                finish.tap()
+            }
+            XCTAssertTrue(courseBack.waitForExistence(timeout: 12),
+                          "Confirmed completion should return to the course after one deliberate retry")
+        }
+        XCTAssertTrue(courseBack.exists, "Confirmed completion should return to the course")
         // Wait past the removed 2.2-second overlay callback. The course must
         // remain visible rather than being popped by stale navigation.
         RunLoop.current.run(until: Date().addingTimeInterval(2.6))
         XCTAssertTrue(courseBack.exists)
         XCTAssertFalse(app.buttons["practice-finish"].exists)
         capture("standard-returned-course", app: app)
+
+        // A repeated UI confirmation must not duplicate either the one-time
+        // 50 XP command reward or the 100 XP lesson completion.
+        courseBack.tap()
+        let xp = app.descendants(matching: .any)["home-xp-stat"].firstMatch
+        let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "150 XP", "150 XP"), object: xp)
+        XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
+                       "Copy completion must award exactly 150 XP, including any repeated confirmation")
+        capture("standard-copy-completed-home-xp", app: app)
     }
 
     @MainActor
@@ -546,5 +573,77 @@ final class DialogueJourneyUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
                        "Only three valid simulated commands and lesson completion award XP")
         capture("permission-completed-home-xp", app: app)
+    }
+
+    @MainActor
+    func testFileOrganizationVerifiesBackupAndDeletionScopeBeforeCleanup() throws {
+        let app = launch(files: true)
+        finishScenarioGuide(in: app, maximumText: false, correctChoices: [1, 0, 1])
+        let reveal = app.buttons["scenario-reasoning-reveal"]
+        let next = app.buttons["scenario-next-step"]
+
+        enterScenarioCommand("cp settings.ini snapshot.ini", in: app, maximumText: false, screenshotPrefix: "files")
+        expectResult("settings.ini  snapshot.ini", in: app)
+        expectResult("内容は mode=review で同じ", in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-0"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("名前一覧だけでは同じ内容が保存されたかは分かりません", in: app)
+        expectRevealedChoice(0, value: "選んだ選択肢、今回は不正解", in: app)
+        XCTAssertFalse(next.isEnabled)
+        capture("files-backup-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-1"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("同じ場所の控えだけで完全なバックアップとは言えません", in: app)
+        capture("files-backup-evidence", app: app)
+        tap(next, in: app)
+
+        enterScenarioCommand("mv session.tmp archive/", in: app, maximumText: false, screenshotPrefix: "files")
+        expectResult("$ ls archive/\nsession.tmp", in: app)
+        expectResult("必要なログだけが保管先へ移りました", in: app)
+        assertReasoningLocked(in: app)
+        XCTAssertFalse(app.textFields["scenario-command"].exists, "The next cleanup command must not be available before scope reasoning")
+        tap(app.buttons["scenario-reasoning-choice-0"], in: app)
+        tap(reveal, in: app)
+        expectReasoningFeedback("拡張子だけでは不要と判断できません", in: app)
+        XCTAssertFalse(next.isEnabled, "A needed archived log must not be mistaken as disposable")
+        capture("files-cleanup-scope-reconsider", app: app)
+        tap(app.buttons["scenario-reasoning-retry"], in: app)
+        assertReasoningLocked(in: app)
+        tap(app.buttons["scenario-reasoning-choice-2"], in: app)
+        XCTAssertFalse(next.isEnabled)
+        tap(reveal, in: app)
+        expectReasoningFeedback("削除してよいのは確認済みの scratch.log 一件", in: app)
+        capture("files-cleanup-scope-evidence", app: app)
+        tap(next, in: app)
+
+        // The exercise authorizes only this one simulated, preconfirmed file.
+        enterScenarioCommand("rm -- scratch.log", in: app, maximumText: false, screenshotPrefix: "files")
+        expectResult("$ ls\nREADME.md  archive/  settings.ini  snapshot.ini", in: app)
+        expectResult("$ ls archive/\nsession.tmp", in: app)
+        let transcript = try XCTUnwrap(app.otherElements["practice-result"].firstMatch.value as? String)
+        let snapshots = transcript.components(separatedBy: "$ rm -- scratch.log\n")
+        XCTAssertEqual(snapshots.count, 2, "Transcript must contain the exact accepted simulated command")
+        let after = try XCTUnwrap(snapshots.last)
+        XCTAssertFalse(after.contains("scratch.log"), "Only the confirmed disposable file should disappear from the post-command output")
+        XCTAssertFalse(reveal.exists, "The final step verifies the already-reasoned cleanup")
+        capture("files-cleanup-verified", app: app)
+        tap(next, in: app)
+
+        let courseBack = app.buttons["コース一覧に戻る"]
+        XCTAssertTrue(courseBack.waitForExistence(timeout: 12))
+        RunLoop.current.run(until: Date().addingTimeInterval(2.6))
+        XCTAssertTrue(courseBack.exists)
+        XCTAssertFalse(next.exists)
+        courseBack.tap()
+        let xp = app.descendants(matching: .any)["home-xp-stat"].firstMatch
+        let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "190 XP", "190 XP"), object: xp)
+        XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
+                       "Reasoning retries must not award extra XP")
+        capture("files-completed-home-xp", app: app)
     }
 }

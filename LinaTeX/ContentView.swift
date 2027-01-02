@@ -15,6 +15,7 @@ struct ContentView: View {
             case "storage": title = "ディスク容量の管理"
             case "log": title = "ログ解析の実務シナリオ"
             case "permission": title = "chmod 実践シナリオ"
+            case "files": title = "ファイル操作の複合シナリオ"
             default: title = "cp - ファイル複製クエスト"
             }
             for course in model.courses {
