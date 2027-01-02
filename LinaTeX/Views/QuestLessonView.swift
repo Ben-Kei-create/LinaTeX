@@ -148,7 +148,11 @@ struct QuestLessonView: View {
         }
         .padding(.horizontal, 20)
         .onDisappear {
-            if quest.typedPractice != nil { vm.cancelTypedPracticeExecution() }
+            // A route change has already invalidated this session; only
+            // cancel here when switching tabs within the same lesson.
+            if vm.navigationPath.last == .lesson(lesson, course) {
+                vm.cancelPracticeExecution()
+            }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: vm.currentLessonState)
     }

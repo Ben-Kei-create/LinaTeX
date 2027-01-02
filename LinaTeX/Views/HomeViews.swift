@@ -125,14 +125,14 @@ struct HomeView: View {
                     streakStat
                     todayStat
                     xpStat
-                    accuracyStat
+                    measurementStat
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 16) {
                     streakStat
                     todayStat
                     xpStat
-                    accuracyStat
+                    measurementStat
                 }
             }
         }
@@ -167,7 +167,7 @@ struct HomeView: View {
                 .accessibilityAddTraits(.isHeader)
             streakStat
             todayStat
-            accuracyStat
+            measurementStat
             if vm.legacyCompletionCount > 0 {
                 Text("以前の学習記録 \(vm.legacyCompletionCount)件は保持しています。旧版のIDのため単元への対応ができません。")
                     .font(.caption)
@@ -183,7 +183,7 @@ struct HomeView: View {
     }
 
     private var todayStat: some View {
-        stat(label: "本日", value: "\(vm.todayLessonsCompleted)問・\(vm.todayEstimatedMinutes)分", icon: "calendar")
+        stat(label: "今回の記録", value: "\(vm.todayLessonsCompleted)件・目安\(vm.todayEstimatedMinutes)分", icon: "calendar")
     }
 
     private var xpStat: some View {
@@ -191,11 +191,9 @@ struct HomeView: View {
             .accessibilityIdentifier("home-xp-stat")
     }
 
-    private var accuracyStat: some View {
-        let value = vm.totalLessonAttempts > 0
-            ? "\(Int(Double(vm.correctAnswers) / Double(vm.totalLessonAttempts) * 100))%"
-            : "—"
-        return stat(label: "正解率", value: value, icon: "target")
+    private var measurementStat: some View {
+        stat(label: "正解率", value: "未計測", icon: "target")
+            .accessibilityIdentifier("home-accuracy-stat")
     }
 
     private func stat(label: String, value: String, icon: String) -> some View {

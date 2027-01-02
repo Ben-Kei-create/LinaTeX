@@ -8,7 +8,7 @@ struct PersonalizedRecommendationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let recommendation = vm.personalizedRecommendation {
+            if let recommendation = RecommendationEngine.getRecommendation(vm) {
                 HStack(spacing: 10) {
                     ZStack {
                         Circle()
@@ -27,7 +27,7 @@ struct PersonalizedRecommendationView: View {
                         Text(recommendation.reason)
                             .font(ModernFont.bodySmall)
                             .foregroundColor(ModernTheme.textSecondary)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Spacer()
@@ -46,16 +46,16 @@ struct PersonalizedRecommendationView: View {
                         Circle()
                             .fill(ModernTheme.primarySoft)
                             .frame(width: 38, height: 38)
-                        Image(systemName: "sparkles")
+                        Image(systemName: "checkmark.seal")
                             .foregroundColor(ModernTheme.primary)
                             .font(.system(size: 14, weight: .semibold))
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("AIがあなたに最適なレッスンを準備中")
+                        Text("未完了のレッスンはありません")
                             .font(ModernFont.bodyEmphasizedSmall)
                             .foregroundColor(ModernTheme.textPrimary)
-                        Text("レッスンを進めると、おすすめが表示されます")
+                        Text("コース一覧から復習できます")
                             .font(ModernFont.captionSmall)
                             .foregroundColor(ModernTheme.textSecondary)
                     }
@@ -85,7 +85,7 @@ struct PersonalizedRecommendationView: View {
         switch priority {
         case 1: return "flame.fill"
         case 2: return "star.fill"
-        default: return "sparkles"
+        default: return "list.bullet"
         }
     }
 
@@ -121,7 +121,7 @@ struct RecommendedLessonCard: View {
                     HStack(spacing: 4) {
                         Image(systemName: "clock")
                             .font(.system(size: 10))
-                        Text("\(lesson.estimatedMinutes)分")
+                        Text("目安 \(lesson.estimatedMinutes)分")
                             .font(ModernFont.labelSmall)
                     }
                     .foregroundColor(ModernTheme.textTertiary)
@@ -155,16 +155,16 @@ struct LearningProfileWidget: View {
                     Circle()
                         .fill(ModernTheme.accentSoft)
                         .frame(width: 36, height: 36)
-                    Image(systemName: "brain.head.profile")
+                    Image(systemName: "checklist")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(ModernTheme.accent)
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("AI学習分析")
+                    Text("学習記録")
                         .font(ModernFont.headlineSmall)
                         .foregroundColor(ModernTheme.textPrimary)
-                    Text("あなたに合わせた学習プロフィール")
+                    Text("完了したレッスンを記録しています")
                         .font(ModernFont.captionSmall)
                         .foregroundColor(ModernTheme.textSecondary)
                 }
@@ -172,30 +172,10 @@ struct LearningProfileWidget: View {
                 Spacer()
             }
 
-            if let profile = vm.learningProfile {
-                VStack(spacing: 10) {
-                    ProfileRow(
-                        icon: "graduationcap.fill",
-                        label: "学習スタイル",
-                        value: styleLabel(profile.learningStyle),
-                        color: ModernTheme.primary
-                    )
-                    ProfileRow(
-                        icon: "speedometer",
-                        label: "学習ペース",
-                        value: paceLabel(profile.pace),
-                        color: ModernTheme.secondary
-                    )
-                    if !profile.weakTopics.isEmpty {
-                        ProfileRow(
-                            icon: "exclamationmark.triangle.fill",
-                            label: "強化分野",
-                            value: profile.weakTopics.first ?? "",
-                            color: ModernTheme.warning
-                        )
-                    }
-                }
-            }
+            Text("正解率・得意／苦手・ペースは未計測です。完了数からは判断できません。")
+                .font(ModernFont.bodySmall)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -210,24 +190,6 @@ struct LearningProfileWidget: View {
         .shadow(color: ModernTheme.shadowColor, radius: 10, x: 0, y: 3)
         .onAppear {
             vm.updateLearningProfile()
-        }
-    }
-
-    private func styleLabel(_ style: LearningStyle) -> String {
-        switch style {
-        case .conceptPreferred: return "理論型"
-        case .questPreferred: return "シンプルタスク型"
-        case .scenarioPreferred: return "実践型"
-        case .quizPreferred: return "確認型"
-        case .balanced: return "バランス型"
-        }
-    }
-
-    private func paceLabel(_ pace: LearningPace) -> String {
-        switch pace {
-        case .slow: return "ゆっくり"
-        case .normal: return "通常"
-        case .fast: return "速い"
         }
     }
 }

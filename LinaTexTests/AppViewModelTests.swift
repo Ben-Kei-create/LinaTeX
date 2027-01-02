@@ -103,7 +103,11 @@ extension AppViewModelTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ProgressStore(defaults: defaults)
         let vm = AppViewModel(store: store)
-        let lesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "cp - ファイル複製クエスト" })
+        let course = try XCTUnwrap(vm.courses.first { course in
+            course.chapters.flatMap(\.lessons).contains { $0.title == "cp - ファイル複製クエスト" }
+        })
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "cp - ファイル複製クエスト" })
+        vm.navigationPath = [.courseDetail(course), .lesson(lesson, course)]
         guard case .quest(let quest) = lesson.content else { return XCTFail("Expected copy quest") }
 
         // Guide completion persists separately and must not grant XP or mark the quest complete.
@@ -131,7 +135,7 @@ extension AppViewModelTests {
         }
         // Cancel a pending simulation as if leaving the practice screen; it must not award XP.
         vm.executeQuest(quest, enteredCommand: quest.answer)
-        vm.cancelTypedPracticeExecution()
+        vm.cancelPracticeExecution()
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.currentLessonState == .waiting)
         XCTAssertEqual(vm.totalXP, 0)
@@ -141,10 +145,11 @@ extension AppViewModelTests {
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.currentLessonState == .correct)
         XCTAssertTrue(vm.terminalOutput.contains("config.txt  config_backup.txt"))
-        XCTAssertEqual(vm.totalXP, 50)
+        XCTAssertEqual(vm.totalXP, 0)
         XCTAssertFalse(vm.isLessonCompleted(lesson))
-        vm.completeLesson(lesson)
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
         XCTAssertTrue(vm.isLessonCompleted(lesson))
+        XCTAssertEqual(vm.totalXP, 150)
         vm.resetLesson()
         let legacyLesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "rm - ファイル削除クエスト" })
         guard case .quest(let legacyQuest) = legacyLesson.content else { return XCTFail("Expected legacy quest") }
@@ -180,6 +185,10 @@ extension AppViewModelTests {
         ]
         for (title, wrong, correct) in samples {
             let lesson = try XCTUnwrap(lessons.first { $0.title == title })
+            let course = try XCTUnwrap(vm.courses.first { course in
+                course.chapters.flatMap(\.lessons).contains { $0.id == lesson.id }
+            })
+            vm.navigationPath = [.courseDetail(course), .lesson(lesson, course)]
             guard case .quest(let quest) = lesson.content else { return XCTFail("Expected typed quest") }
             let practice = try XCTUnwrap(quest.typedPractice)
             let startingXP = vm.totalXP
@@ -193,10 +202,11 @@ extension AppViewModelTests {
             XCTAssertTrue(vm.currentLessonState == .correct, title)
             XCTAssertEqual(vm.terminalOutput, practice.simulatedOutput(for: correct), title)
             XCTAssertTrue(vm.terminalOutput.contains("$ " + correct), title)
-            XCTAssertEqual(vm.totalXP, startingXP + 50, title)
+            XCTAssertEqual(vm.totalXP, startingXP, title)
             XCTAssertFalse(vm.isLessonCompleted(lesson), title)
-            vm.completeLesson(lesson)
+            XCTAssertTrue(vm.finishLesson(lesson, in: course), title)
             XCTAssertTrue(vm.isLessonCompleted(lesson), title)
+            XCTAssertEqual(vm.totalXP, startingXP + 150, title)
             vm.resetLesson()
         }
     }
@@ -230,7 +240,7 @@ extension AppViewModelTests {
             vm.executeScenarioStep(step, enteredCommand: corrects[index])
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
-            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.totalXP, startXP)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: corrects[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
             var reasoning = ScenarioReasoningProgress()
@@ -285,8 +295,8 @@ extension AppViewModelTests {
         let parent: AppScreen = .courseDetail(course)
         let route: AppScreen = .lesson(lesson, course)
 
-        vm.currentLessonState = .correct
         vm.navigationPath = [parent, route, .commandDictionary]
+        vm.currentLessonState = .correct
         // A stale completion from underneath a new screen must not write or pop.
         XCTAssertFalse(vm.finishLesson(lesson, in: course))
         XCTAssertEqual(vm.navigationPath, [parent, route, .commandDictionary])
@@ -305,19 +315,19 @@ extension AppViewModelTests {
         XCTAssertEqual(vm.navigationPath, [parent])
         XCTAssertTrue(vm.isLessonCompleted(lesson))
         XCTAssertEqual(store.completedLessonIDs, [lesson.id.uuidString])
-        XCTAssertEqual(vm.totalXP, 100)
+        XCTAssertEqual(vm.totalXP, 150)
         XCTAssertEqual(vm.totalLessonAttempts, 1)
         XCTAssertEqual(vm.todayLessonsCompleted, 1)
 
         // Repeated event must not pop the parent or award XP or a second completion.
         XCTAssertFalse(vm.finishLesson(lesson, in: course))
         XCTAssertEqual(vm.navigationPath, [parent])
-        XCTAssertEqual(vm.totalXP, 100)
+        XCTAssertEqual(vm.totalXP, 150)
         XCTAssertEqual(vm.totalLessonAttempts, 1)
         XCTAssertEqual(vm.todayLessonsCompleted, 1)
         let reopened = AppViewModel(store: store)
         XCTAssertTrue(reopened.isLessonCompleted(lesson))
-        XCTAssertEqual(reopened.totalXP, 100)
+        XCTAssertEqual(reopened.totalXP, 150)
         XCTAssertEqual(reopened.totalLessonAttempts, 1)
     }
 
@@ -392,7 +402,7 @@ extension AppViewModelTests {
             vm.executeScenarioStep(step, enteredCommand: correct[index])
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
-            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.totalXP, startXP)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
             let earnedXP = vm.totalXP
@@ -450,7 +460,7 @@ extension AppViewModelTests {
             vm.executeScenarioStep(step, enteredCommand: correct[index])
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
-            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.totalXP, startXP)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
             let earnedXP = vm.totalXP
@@ -508,7 +518,7 @@ extension AppViewModelTests {
             vm.executeScenarioStep(step, enteredCommand: correct[index])
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
-            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.totalXP, startXP)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
             if index < scenario.steps.count - 1 { vm.nextStep() }
@@ -550,7 +560,7 @@ extension AppViewModelTests {
             vm.executeScenarioStep(step, enteredCommand: correct[index])
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
-            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.totalXP, startXP)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
             if index < scenario.steps.count - 1 { vm.nextStep() }
@@ -592,7 +602,7 @@ extension AppViewModelTests {
             vm.executeScenarioStep(step, enteredCommand: correct[index])
             try await Task.sleep(nanoseconds: 600_000_000)
             XCTAssertTrue(vm.currentLessonState == .correct)
-            XCTAssertEqual(vm.totalXP, startXP + 30)
+            XCTAssertEqual(vm.totalXP, startXP)
             XCTAssertEqual(vm.terminalOutput, try XCTUnwrap(step.typedPractice).simulatedOutput(for: correct[index]))
             XCTAssertFalse(vm.isLessonCompleted(lesson))
             // Same gate as the scenario view: command success alone does not
@@ -620,5 +630,139 @@ extension AppViewModelTests {
         XCTAssertTrue(vm.isLessonCompleted(lesson))
         XCTAssertEqual(store.completedLessonIDs, [lesson.id.uuidString])
         XCTAssertEqual(vm.totalXP, 190)
+    }
+}
+
+extension AppViewModelTests {
+    @MainActor
+    func testQuestXPCommitsOnlyOnFirstFinishAndLegacyHistorySurvives() async throws {
+        let suite = "LinaTeX-QuestXP-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let legacyID = UUID().uuidString
+        store.completedLessonIDs = [legacyID]
+        store.totalXP = 321
+        store.unlockedAchievementIDs = ["accuracy_expert"]
+        let vm = AppViewModel(store: store)
+        let course = try XCTUnwrap(vm.courses.first { $0.chapters.flatMap(\.lessons).contains { $0.title == "cp - ファイル複製クエスト" } })
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "cp - ファイル複製クエスト" })
+        guard case .quest(let quest) = lesson.content else { return XCTFail("Expected quest") }
+        let parent: AppScreen = .courseDetail(course)
+        let route: AppScreen = .lesson(lesson, course)
+        // Complete the command, leave without confirmation, and repeat.
+        for _ in 0..<2 {
+            vm.navigationPath = [parent, route]
+            vm.executeQuest(quest, enteredCommand: quest.answer)
+            try await Task.sleep(nanoseconds: 600_000_000)
+            XCTAssertTrue(vm.currentLessonState == .correct)
+            XCTAssertEqual(vm.totalXP, 321)
+            XCTAssertEqual(store.totalXP, 321)
+            vm.navigationPath = [parent]
+            XCTAssertFalse(vm.isLessonCompleted(lesson))
+            XCTAssertFalse(vm.finishLesson(lesson, in: course))
+        }
+        vm.navigationPath = [parent, route]
+        vm.executeQuest(quest, enteredCommand: quest.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.totalXP, 471)
+        XCTAssertEqual(store.totalXP, 471)
+        XCTAssertEqual(store.completedLessonIDs, [legacyID, lesson.id.uuidString])
+        XCTAssertTrue(store.unlockedAchievementIDs.contains("accuracy_expert"))
+        XCTAssertFalse(vm.finishLesson(lesson, in: course))
+        // A full review still produces correct output but awards no XP.
+        vm.navigationPath = [parent, route]
+        vm.isReviewMode = true
+        vm.executeQuest(quest, enteredCommand: quest.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .correct)
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.totalXP, 471)
+        XCTAssertEqual(vm.totalLessonAttempts, 1)
+        XCTAssertEqual(AppViewModel(store: store).totalXP, 471)
+    }
+
+    @MainActor
+    func testScenarioPartialDepartureAndReviewNeverAwardRepeatedXP() async throws {
+        let suite = "LinaTeX-ScenarioXP-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let vm = AppViewModel(store: store)
+        let course = try XCTUnwrap(vm.courses.first { $0.chapters.flatMap(\.lessons).contains { $0.title == "ディスク容量の管理" } })
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "ディスク容量の管理" })
+        guard case .scenario(let scenario) = lesson.content else { return XCTFail("Expected scenario") }
+        let parent: AppScreen = .courseDetail(course)
+        let route: AppScreen = .lesson(lesson, course)
+        let first = try XCTUnwrap(scenario.steps.first)
+        vm.navigationPath = [parent, route]
+        vm.executeScenarioStep(first, enteredCommand: first.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(vm.totalXP, 0)
+        XCTAssertFalse(vm.finishLesson(lesson, in: course), "A partial scenario cannot claim full completion")
+        vm.nextStep()
+        vm.navigationPath = [parent]
+        XCTAssertEqual(store.totalXP, 0)
+        // Re-enter, then solve a single stage again: the prior partial count must be gone.
+        vm.navigationPath = [parent, route]
+        vm.executeScenarioStep(first, enteredCommand: first.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertFalse(vm.finishLesson(lesson, in: course))
+        vm.resetLesson()
+        for pass in 0..<2 {
+            vm.navigationPath = [parent, route]
+            vm.isReviewMode = pass == 1
+            for (index, step) in scenario.steps.enumerated() {
+                vm.executeScenarioStep(step, enteredCommand: step.answer)
+                try await Task.sleep(nanoseconds: 600_000_000)
+                XCTAssertTrue(vm.currentLessonState == .correct)
+                XCTAssertEqual(vm.totalXP, pass == 0 ? 0 : 190)
+                if index < scenario.steps.count - 1 { vm.nextStep() }
+            }
+            XCTAssertTrue(vm.finishLesson(lesson, in: course))
+            XCTAssertEqual(vm.totalXP, 190)
+        }
+        XCTAssertEqual(store.totalXP, 190)
+        XCTAssertEqual(vm.totalLessonAttempts, 1)
+        XCTAssertEqual(store.completedLessonIDs, [lesson.id.uuidString])
+    }
+
+    @MainActor
+    func testLeavingLegacyPracticeCancelsDelayedResultAndAllowsNewExecution() async throws {
+        let suite = "LinaTeX-LegacyCancellation-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = AppViewModel(store: ProgressStore(defaults: defaults))
+        let course = try XCTUnwrap(vm.courses.first { $0.chapters.flatMap(\.lessons).contains { $0.title == "rm - ファイル削除クエスト" } })
+        let lesson = try XCTUnwrap(course.chapters.flatMap(\.lessons).first { $0.title == "rm - ファイル削除クエスト" })
+        guard case .quest(let quest) = lesson.content else { return XCTFail("Expected legacy quest") }
+        XCTAssertNil(quest.typedPractice)
+        let parent: AppScreen = .courseDetail(course)
+        let route: AppScreen = .lesson(lesson, course)
+        vm.navigationPath = [parent, route]
+        vm.executeQuest(quest, enteredCommand: quest.answer)
+        vm.navigationPath = [parent]
+        vm.navigationPath = [parent, route]
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .waiting)
+        XCTAssertTrue(vm.terminalOutput.isEmpty)
+        XCTAssertFalse(vm.isExecuting)
+        XCTAssertEqual(vm.totalXP, 0)
+        vm.executeQuest(quest, enteredCommand: quest.answer)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(vm.currentLessonState == .correct)
+        XCTAssertTrue(vm.finishLesson(lesson, in: course))
+        XCTAssertEqual(vm.totalXP, 150)
+    }
+
+    @MainActor
+    func testCompletionRatioDoesNotAwardUnmeasuredAccuracyBadge() {
+        withViewModel { vm in
+            vm.totalLessonAttempts = 10
+            vm.correctAnswers = 10
+            vm.checkAndUnlockAchievements()
+            XCTAssertFalse(vm.unlockedAchievements.contains("accuracy_expert"))
+        }
     }
 }

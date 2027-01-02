@@ -125,6 +125,13 @@ struct AchievementBadgeView: View {
     let achievement: Achievement
     let unlocked: Bool
 
+    private var statusDescription: String {
+        if case .successRate = achievement.requirement {
+            return unlocked ? "以前に獲得した実績（現在の正解率は未計測）" : "正解率の計測開始まで判定保留"
+        }
+        return achievement.description
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
@@ -143,11 +150,11 @@ struct AchievementBadgeView: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
 
-                Text(achievement.description)
+                Text(statusDescription)
                     .font(ModernFont.captionSmall)
                     .foregroundColor(unlocked ? ModernTheme.textSecondary : ModernTheme.textTertiary)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)

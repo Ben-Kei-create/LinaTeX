@@ -65,4 +65,53 @@ final class StableProgressTests: XCTestCase {
         XCTAssertNil(store.guideProgress(for: UUID()))
     }
 
+    @MainActor
+    func testLegacyCompletionCountersCannotCreateFakeLearningProfile() throws {
+        let suite = "LinaTeX-LearningProfileTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        store.completedLessonIDs = Array(lessons.prefix(4)).map { $0.id.uuidString }
+        store.totalLessonAttempts = 20
+        store.correctAnswers = 20
+        let vm = AppViewModel(store: store)
+
+        for _ in 0..<5 {
+            let profile = LearningPathAnalyzer.analyzeUserProfile(vm)
+            XCTAssertEqual(profile.learningStyle, .unmeasured)
+            XCTAssertEqual(profile.pace, .unmeasured)
+            XCTAssertTrue(profile.successRates.isEmpty)
+            XCTAssertTrue(profile.weakTopics.isEmpty)
+            XCTAssertTrue(profile.strongTopics.isEmpty)
+            XCTAssertTrue(profile.conceptsToReview.isEmpty)
+            XCTAssertNil(profile.estimatedCompletionDays)
+        }
+    }
+
+    @MainActor
+    func testRecommendationsAreDeterministicUncompletedLessonsAndStopAtCompletion() throws {
+        let suite = "LinaTeX-RecommendationTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ProgressStore(defaults: defaults)
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        XCTAssertGreaterThan(lessons.count, 4)
+        store.completedLessonIDs = Array(lessons.prefix(2)).map { $0.id.uuidString }
+        let vm = AppViewModel(store: store)
+        let expectedIDs = Array(lessons.dropFirst(2).prefix(3)).map(\.id)
+        XCTAssertEqual(AdaptivePathGenerator.generateNextLessons(vm).map(\.id), expectedIDs)
+        XCTAssertEqual(AdaptivePathGenerator.generateNextLessons(vm).map(\.id), expectedIDs)
+        XCTAssertTrue(AdaptivePathGenerator.generateNextLessons(vm, count: 0).isEmpty)
+        XCTAssertTrue(AdaptivePathGenerator.generateNextLessons(vm, count: -1).isEmpty)
+        let recommendation = try XCTUnwrap(RecommendationEngine.getRecommendation(vm))
+        XCTAssertEqual(recommendation.lessons.map(\.id), expectedIDs)
+        XCTAssertEqual(recommendation.reason, "未完了のレッスンをコース順に表示しています。")
+
+        // Fully completed curriculum is a legitimate empty recommendation.
+        vm.completedLessons = Set(lessons.map(\.id))
+        XCTAssertNil(RecommendationEngine.getRecommendation(vm))
+        XCTAssertTrue(AdaptivePathGenerator.generateNextLessons(vm).isEmpty)
+    }
+
 }

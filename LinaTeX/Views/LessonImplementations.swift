@@ -221,7 +221,11 @@ struct ScenarioLessonViewImpl: View {
             isCompletingStep = false
         }
         .onDisappear {
-            if currentStep.typedPractice != nil { vm.cancelTypedPracticeExecution() }
+            // A route change has already invalidated this session; only
+            // cancel here when switching tabs within the same lesson.
+            if vm.navigationPath.last == .lesson(lesson, course) {
+                vm.cancelPracticeExecution()
+            }
         }
     }
 

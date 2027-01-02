@@ -265,6 +265,7 @@ struct LessonLearningTabView: View {
     @Binding var progress: LessonDialogueProgress
     var pinsPrimaryAction = false
     let onContinue: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var turns: [LessonDialogueTurn] { LessonDialogue.turns(for: lesson) }
     private var isConcept: Bool {
@@ -273,20 +274,18 @@ struct LessonLearningTabView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("ガイドレッスン")
-                        .font(.headline)
-                        .foregroundColor(ModernTheme.textPrimary)
-                    Text("状況を考える → 理由を知る → 実践")
-                        .font(.subheadline)
-                        .foregroundColor(ModernTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 14) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    guideHeading
+                    guidePosition
                 }
-                Spacer(minLength: 8)
-                Text(progress.finished ? "完了" : "\(min(progress.index + 1, turns.count)) / \(turns.count)")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundColor(course.level.modernColor)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    guideHeading
+                    Spacer(minLength: 8)
+                    guidePosition
+                }
             }
             ProgressView(value: progress.finished ? Double(turns.count) : Double(progress.index),
                          total: Double(turns.count))
@@ -296,7 +295,7 @@ struct LessonLearningTabView: View {
             if progress.finished {
                 mentorBubble(title: "整理できましたか？", text: isConcept
                     ? "説明を読み終えました。復習したいときはもう一度考えることもできます。"
-                    : "次は実践です。ここまでの理由を思い出しながら、自分で操作を選んで結果を確認しましょう。")
+                    : "次は実践です。ここまでの理由を思い出しながら、自分で操作を選んで結果を確認しましょう。", icon: "checkmark.seal")
                 if !pinsPrimaryAction && !isConcept {
                     LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
                 }
@@ -306,8 +305,9 @@ struct LessonLearningTabView: View {
                     .frame(minHeight: 44)
             } else {
                 let turn = turns[min(progress.index, turns.count - 1)]
-                mentorBubble(title: "こんなとき", text: turn.situation)
-                mentorBubble(title: "あなたならどうする？", text: turn.prompt)
+                // One conversation beat: read the situation, then think.
+                // The question has its own tone without a second outer card.
+                guidePromptCard(turn)
                 if !turn.choices.isEmpty {
                     ForEach(turn.choices.indices, id: \.self) { index in
                         choiceRow(turn.choices[index], index: index, correct: turn.correctChoice)
@@ -322,7 +322,7 @@ struct LessonLearningTabView: View {
                     if let correct = turn.correctChoice, let choice = progress.selectedChoice,
                        let feedback = turn.feedback(for: choice) {
                         mentorBubble(title: choice == correct ? "その考え方で合っています" : "選んだ操作を比べてみましょう",
-                                     text: feedback, textIdentifier: "guide-feedback-text")
+                                     text: feedback, textIdentifier: "guide-feedback-text", icon: choice == correct ? "checkmark.circle" : "arrow.left.arrow.right")
                             .id("guide-feedback-anchor")
                         DisclosureGroup("ほかの選択肢も比較する") {
                             VStack(alignment: .leading, spacing: 12) {
@@ -348,7 +348,7 @@ struct LessonLearningTabView: View {
                         .padding(14)
                         .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                     }
-                    mentorBubble(title: "なぜ必要なのか", text: turn.explanation)
+                    mentorBubble(title: "なぜ必要なのか", text: turn.explanation, icon: "lightbulb")
                         .id("guide-explanation-anchor")
                     if let example = turn.example {
                         VStack(alignment: .leading, spacing: 8) {
@@ -362,7 +362,7 @@ struct LessonLearningTabView: View {
                         }
                     }
                     if let caution = turn.caution {
-                        mentorBubble(title: "覚えておきたいこと", text: caution)
+                        mentorBubble(title: "覚えておきたいこと", text: caution, icon: "exclamationmark.shield")
                     }
                     if !pinsPrimaryAction {
                         LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
@@ -374,34 +374,72 @@ struct LessonLearningTabView: View {
         .padding(.bottom, 10)
     }
 
-    private func mentorBubble(title: String, text: String, textIdentifier: String? = nil) -> some View {
-        let bodyText = Text(text)
-            .font(.body)
+    private var guideHeading: some View {
+        Text(isConcept ? "考え方のガイド" : "ガイドレッスン")
+            .font(.title3.weight(.semibold))
             .foregroundColor(ModernTheme.textPrimary)
-            .lineSpacing(5)
             .fixedSize(horizontal: false, vertical: true)
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(course.level.modernColor)
-                .frame(width: 34, height: 34)
-                .background(course.level.modernColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 7) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(course.level.modernColor)
-                if let textIdentifier {
-                    bodyText.accessibilityIdentifier(textIdentifier)
-                } else {
-                    bodyText
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(ModernTheme.border, lineWidth: 1))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var guidePosition: some View {
+        Text(progress.finished ? "ガイド完了" : "会話 \(min(progress.index + 1, turns.count)) / \(turns.count)")
+            .font(.subheadline.monospacedDigit().weight(.medium))
+            .foregroundColor(ModernTheme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func guidePromptCard(_ turn: LessonDialogueTurn) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            mentorSection(title: "こんなとき", text: turn.situation, icon: "bubble.left")
+                .padding(16)
+            Divider().overlay(ModernTheme.borderLight)
+            mentorSection(title: "あなたならどうする？", text: turn.prompt, icon: "questionmark.bubble", emphasizesQuestion: true)
+                .padding(16)
+                .background(ModernTheme.primarySoft.opacity(0.55))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.bgCard)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ModernTheme.border, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("guide-conversation-prompt")
+    }
+
+    private func mentorSection(title: String, text: String, textIdentifier: String? = nil, icon: String, emphasizesQuestion: Bool = false) -> some View {
+        let bodyText = Text(text)
+            .font(emphasizesQuestion ? .body.weight(.semibold) : .body)
+            .foregroundColor(ModernTheme.textPrimary)
+            .lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: icon)
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .foregroundColor(ModernTheme.primary)
+            if let textIdentifier {
+                bodyText.accessibilityIdentifier(textIdentifier)
+            } else {
+                bodyText
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func mentorBubble(title: String, text: String, textIdentifier: String? = nil, icon: String = "bubble.left") -> some View {
+        mentorSection(title: title, text: text, textIdentifier: textIdentifier, icon: icon)
+            .padding(16)
+            .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ModernTheme.border, lineWidth: 1))
     }
 
     @ViewBuilder

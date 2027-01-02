@@ -29,31 +29,35 @@ struct StatisticsView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("全体進捗")
                                     .font(ModernFont.labelMedium)
-                                    .foregroundColor(.white.opacity(0.85))
+                                    .foregroundColor(ModernTheme.terminalSecondary)
                                 Text(String(format: "%.1f%%", vm.totalProgress() * 100))
                                     .font(ModernFont.displayLarge)
-                                    .foregroundColor(.white)
+                                    .foregroundColor(ModernTheme.terminalMint)
                             }
                             Spacer()
                             Image(systemName: "chart.line.uptrend.xyaxis")
                                 .font(.system(size: 32))
-                                .foregroundColor(.white.opacity(0.85))
+                                .foregroundColor(ModernTheme.terminalSecondary)
+                                .accessibilityHidden(true)
                         }
 
                         ProgressBarView(
                             progress: vm.totalProgress(),
-                            tint: .white,
-                            track: Color.white.opacity(0.25)
+                            tint: ModernTheme.terminalMint,
+                            track: ModernTheme.terminalSecondary.opacity(0.25)
                         )
 
-                        Text("推定完了: 約\(vm.learningProfile?.estimatedCompletionDays ?? 0)日")
+                        Text("\(vm.completedLessons.count) / \(vm.courses.reduce(0) { $0 + $1.totalLessons }) レッスン完了")
+                            .font(ModernFont.bodySmall)
+                            .foregroundColor(ModernTheme.terminalSecondary)
+                        Text("完了までの日数：未計測")
                             .font(ModernFont.captionSmall)
-                            .foregroundColor(.white.opacity(0.8))
+                            .foregroundColor(ModernTheme.terminalSecondary)
                     }
                     .padding(20)
                     .background(
                         RoundedRectangle(cornerRadius: 20)
-                            .fill(ModernTheme.heroGradient)
+                            .fill(ModernTheme.terminalInk)
                     )
                     .shadow(color: ModernTheme.secondary.opacity(0.25), radius: 16, x: 0, y: 6)
                     .padding(.horizontal, 20)
@@ -87,19 +91,19 @@ struct StatisticsView: View {
                     .shadow(color: ModernTheme.shadowColor, radius: 10, x: 0, y: 3)
                     .padding(.horizontal, 20)
 
-                    // AI Profile Card
+                    // Measurement scope
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 10) {
                             ZStack {
                                 Circle()
                                     .fill(ModernTheme.accentSoft)
                                     .frame(width: 36, height: 36)
-                                Image(systemName: "brain.head.profile")
+                                Image(systemName: "checklist")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(ModernTheme.accent)
                             }
 
-                            Text("学習プロフィール")
+                            Text("記録からわかること")
                                 .font(ModernFont.headlineMedium)
                                 .foregroundColor(ModernTheme.textPrimary)
 
@@ -108,26 +112,23 @@ struct StatisticsView: View {
 
                         VStack(spacing: 12) {
                             ProfileStat(
-                                icon: "graduationcap.fill",
-                                label: "学習スタイル",
-                                value: vm.getLearningStyleDescription(),
+                                icon: "target",
+                                label: "正解率・得意／苦手",
+                                value: "未計測：分野別の試行記録がありません。",
                                 color: ModernTheme.primary
                             )
-
-                            if !vm.getWeakAreasString().contains("弱点なし") {
-                                ProfileStat(
-                                    icon: "exclamationmark.triangle.fill",
-                                    label: "強化が必要",
-                                    value: vm.getWeakAreasString(),
-                                    color: ModernTheme.warning
-                                )
-                            }
-
                             ProfileStat(
-                                icon: "lightbulb.fill",
-                                label: "推奨アクション",
-                                value: vm.getRecommendedNextSteps(),
+                                icon: "clock",
+                                label: "学習スタイル・ペース",
+                                value: "未計測：完了数だけでは判断できません。",
                                 color: ModernTheme.secondary
+                            )
+                            ProfileStat(
+                                icon: "list.bullet.rectangle",
+                                label: "次の学習",
+                                value: RecommendationEngine.getRecommendation(vm)?.reason
+                                    ?? "未完了のレッスンはありません。コース一覧から復習できます。",
+                                color: ModernTheme.primary
                             )
                         }
                     }
@@ -172,7 +173,7 @@ struct ProgressRow: View {
                 Text(title)
                     .font(ModernFont.bodyEmphasizedSmall)
                     .foregroundColor(ModernTheme.textPrimary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Text("\(Int(progress * 100))%")
                     .font(ModernFont.labelLarge)
@@ -214,7 +215,7 @@ struct ProfileStat: View {
                 Text(value)
                     .font(ModernFont.bodyEmphasizedSmall)
                     .foregroundColor(ModernTheme.textPrimary)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer()

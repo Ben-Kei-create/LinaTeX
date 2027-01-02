@@ -24,7 +24,13 @@ enum LessonState {
 class AppViewModel: ObservableObject {
     private let store: ProgressStore
 
-    @Published var navigationPath: [AppScreen] = []
+    @Published var navigationPath: [AppScreen] = [] {
+        didSet {
+            // NavigationStack can mutate the path directly (including back/swipe).
+            // Invalidate pending command callbacks and partial work on route changes.
+            if oldValue.last != navigationPath.last { resetLesson() }
+        }
+    }
 
     // Dictionary search query (for error context)
     @Published var dictionarySearchQuery: String = ""
@@ -53,12 +59,15 @@ class AppViewModel: ObservableObject {
     @Published var isExecuting: Bool = false
     @Published var isReviewMode: Bool = false
     private var typingSessionID = UUID()
+    private var scenarioStepsAdvanced = 0
     private var isNavigationLocked = false
 
     @Published var isDarkMode: Bool = false
 
     var courses: [Course] { comprehensiveAllCourses }
 
+    /// Legacy completion counters, not a measurement of answer accuracy.
+    /// Retained for compatibility with old records/tests; never shown as mastery.
     var successRate: Double {
         totalLessonAttempts > 0 ? Double(correctAnswers) / Double(totalLessonAttempts) * 100 : 0
     }
@@ -143,7 +152,7 @@ class AppViewModel: ObservableObject {
     }
 
     func selectCommandText(_ command: String) {
-        guard currentLessonState == .waiting, !isTyping else { return }
+        guard currentLessonState == .waiting, !isTyping, !isExecuting, !command.isEmpty else { return }
         let sessionID = UUID()
         typingSessionID = sessionID
         isTyping = true
@@ -168,7 +177,7 @@ class AppViewModel: ObservableObject {
         isExecuting = true
         let sessionID = typingSessionID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if quest.typedPractice != nil && self.typingSessionID != sessionID { return }
+            guard self.typingSessionID == sessionID else { return }
             let trimmed = normalizedCommandLine(enteredCommand)
             let practiceError = quest.typedPractice?.errorMessage(for: trimmed)
             let correct = quest.typedPractice != nil
@@ -177,7 +186,6 @@ class AppViewModel: ObservableObject {
             if correct {
                 self.currentLessonState = .correct
                 self.terminalOutput = quest.typedPractice?.simulatedOutput(for: trimmed) ?? quest.simulatedOutput
-                self.addXP(50)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             } else {
                 self.currentLessonState = .wrong
@@ -189,10 +197,9 @@ class AppViewModel: ObservableObject {
         }
     }
 
-    /// Leaving the typed exercise must not award a delayed result on another screen.
-    func cancelTypedPracticeExecution() {
-        typingSessionID = UUID()
-        isExecuting = false
+    /// Leaving any exercise cancels typing, delayed results, and unconfirmed work.
+    func cancelPracticeExecution() {
+        resetLesson()
     }
 
     func executeScenarioStep(_ step: ScenarioStep) {
@@ -205,7 +212,7 @@ class AppViewModel: ObservableObject {
         isExecuting = true
         let sessionID = typingSessionID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if step.typedPractice != nil && self.typingSessionID != sessionID { return }
+            guard self.typingSessionID == sessionID else { return }
             let trimmed = normalizedCommandLine(enteredCommand)
             let practiceError = step.typedPractice?.errorMessage(for: trimmed)
             let correct = step.typedPractice != nil
@@ -214,7 +221,6 @@ class AppViewModel: ObservableObject {
             if correct {
                 self.currentLessonState = .correct
                 self.terminalOutput = step.typedPractice?.simulatedOutput(for: trimmed) ?? step.simulatedOutput
-                self.addXP(30)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             } else {
                 self.currentLessonState = .wrong
@@ -288,16 +294,23 @@ class AppViewModel: ObservableObject {
     func finishLesson(_ lesson: Lesson, in course: Course, bonusXP: Int = 0) -> Bool {
         guard navigationPath.last == .lesson(lesson, course) else { return false }
         // A guide-tab reset must not permit a stale terminal confirmation.
+        // Command success itself is deliberately not a durable reward.
+        let reward: Int
         switch lesson.content {
-        case .quest, .scenario:
+        case .quest:
             guard currentLessonState == .correct else { return false }
-        case .concept, .quiz:
-            break // Their explicit confirmation is gated by the corresponding view.
+            reward = 150
+        case .scenario(let scenario):
+            guard currentLessonState == .correct, !scenario.steps.isEmpty,
+                  scenarioStepsAdvanced == scenario.steps.count - 1 else { return false }
+            reward = 100 + 30 * scenario.steps.count
+        case .concept:
+            reward = 100
+        case .quiz:
+            // The view computes the existing quiz result bonus.
+            reward = 100 + max(0, bonusXP)
         }
-        if !completedLessons.contains(lesson.id), bonusXP > 0 {
-            addXP(bonusXP)
-        }
-        completeLesson(lesson)
+        completeLesson(lesson, reward: reward)
 
         // Unlike a generic timed goBack(), this pop is scoped to the exact
         // route and occurs synchronously with the completion transaction.
@@ -308,7 +321,7 @@ class AppViewModel: ObservableObject {
         return true
     }
 
-    func completeLesson(_ lesson: Lesson) {
+    private func completeLesson(_ lesson: Lesson, reward: Int) {
         guard !completedLessons.contains(lesson.id) else {
             currentLessonState = .completed
             return
@@ -317,7 +330,7 @@ class AppViewModel: ObservableObject {
         completedLessons.insert(lesson.id)
         store.completedLessonIDs.insert(lesson.id.uuidString)
 
-        addXP(100)
+        addXP(reward)
         updateStreak()
         totalLessonAttempts += 1
         store.totalLessonAttempts = totalLessonAttempts
@@ -370,7 +383,11 @@ class AppViewModel: ObservableObject {
     }
 
     func nextStep() {
+        guard currentLessonState == .correct else { return }
+        scenarioStepsAdvanced += 1
         typingSessionID = UUID()
+        isExecuting = false
+        isTyping = false
         withAnimation(.easeInOut(duration: 0.3)) {
             currentLessonState = .waiting
             userInput = ""
@@ -380,6 +397,8 @@ class AppViewModel: ObservableObject {
 
     func retry() {
         typingSessionID = UUID()
+        isExecuting = false
+        isTyping = false
         withAnimation(.easeInOut(duration: 0.3)) {
             currentLessonState = .waiting
             userInput = ""
@@ -396,6 +415,8 @@ class AppViewModel: ObservableObject {
 
     func resetLesson() {
         typingSessionID = UUID()
+        scenarioStepsAdvanced = 0
+        isExecuting = false
         currentLessonState = .waiting
         userInput = ""
         terminalOutput = ""
@@ -473,7 +494,7 @@ class AppViewModel: ObservableObject {
         case .lessonsCompleted(let count):  return completedLessons.count >= count
         case .xpReached(let amount):        return totalXP >= amount
         case .streakDays(let days):         return streak >= days
-        case .successRate(let target):      return successRate >= target
+        case .successRate:                  return false // Completion counts do not measure answer accuracy.
         case .courseCompleted:              return false // TODO: implement per-course check
         case .firstLesson:                  return !completedLessons.isEmpty
         case .allConceptLessons:            return checkAllLessonsOfType(.concept)
@@ -519,8 +540,9 @@ class AppViewModel: ObservableObject {
     }
 
     func getLearningStyleDescription() -> String {
-        guard let profile = learningProfile else { return "分析中..." }
+        guard let profile = learningProfile else { return "未計測" }
         switch profile.learningStyle {
+        case .unmeasured:         return "未計測"
         case .conceptPreferred:  return "理論的学習型 - コンセプトから理解するのが得意"
         case .questPreferred:    return "シンプルタスク型 - 単純なコマンド実行で理解"
         case .scenarioPreferred: return "実践シナリオ型 - 複雑なタスク解決が得意"
@@ -531,7 +553,7 @@ class AppViewModel: ObservableObject {
 
     func getWeakAreasString() -> String {
         guard let profile = learningProfile, !profile.weakTopics.isEmpty else {
-            return "弱点なし！すべての領域で好調です"
+            return "未計測：分野別の正答記録がありません"
         }
         return profile.weakTopics.joined(separator: ", ")
     }

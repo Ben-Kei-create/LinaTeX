@@ -157,6 +157,9 @@ final class DialogueJourneyUITests: XCTestCase {
     @MainActor
     func testGuidePredictRetryAndFinishReturnsToItsCourse() {
         let app = launch()
+        let prompt = app.descendants(matching: .any)["guide-conversation-prompt"].firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 15), "Situation and question should form one readable guide panel")
+        capture("standard-guide-combined-prompt", app: app)
         finishGuide(in: app, screenshotPrefix: "standard")
 
         let field = app.textFields["practice-command"]
@@ -224,6 +227,10 @@ final class DialogueJourneyUITests: XCTestCase {
         let exactXP = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value == %@)", "150 XP", "150 XP"), object: xp)
         XCTAssertEqual(XCTWaiter.wait(for: [exactXP], timeout: 20), .completed,
                        "Copy completion must award exactly 150 XP, including any repeated confirmation")
+        let unmeasured = app.descendants(matching: .any)["home-accuracy-stat"].firstMatch
+        let honest = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label CONTAINS %@ OR value CONTAINS %@)", "未計測", "未計測"), object: unmeasured)
+        XCTAssertEqual(XCTWaiter.wait(for: [honest], timeout: 20), .completed,
+                       "A lesson completed after wrong attempts must not be presented as 100% accuracy")
         capture("standard-copy-completed-home-xp", app: app)
     }
 
