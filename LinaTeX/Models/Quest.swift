@@ -175,6 +175,26 @@ struct QuestLesson {
     var copyPractice: CopyPractice? { typedPractice as? CopyPractice }
 }
 
+/// Instructor-written, illustrative example, separate from graded practice fixtures.
+struct TeachingWorkedExample {
+    let explanation: String
+    let before: String
+    let command: String
+    let after: String
+    let interpretation: String
+    let caution: String?
+
+    init(_ explanation: String, _ before: String, _ command: String, _ after: String,
+         _ interpretation: String, _ caution: String? = nil) {
+        self.explanation = explanation
+        self.before = before
+        self.command = command
+        self.after = after
+        self.interpretation = interpretation
+        self.caution = caution
+    }
+}
+
 // A narrow per-exercise contract, never an interpreter or a filesystem interface.
 protocol TypedPractice {
     var command: String { get }

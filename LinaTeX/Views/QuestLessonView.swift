@@ -26,26 +26,28 @@ struct QuestLessonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ProblemInstructionCard(
-                title: "状況",
-                icon: "quote.bubble.fill",
-                color: course.level.modernColor
-            ) {
+            // A lab starts with the concrete task, not another generic card.
+            VStack(alignment: .leading, spacing: 10) {
+                Label(quest.typedPractice != nil ? "操作ラボ" : "操作の判断", systemImage: "terminal")
+                    .font(.headline)
+                    .foregroundColor(ModernTheme.primary)
+                    .accessibilityAddTraits(.isHeader)
                 Text(quest.scenario)
-                    .font(ModernFont.bodyMedium)
-                    .foregroundColor(ModernTheme.textPrimary)
-                    .lineSpacing(5)
-            }
-
-            ProblemInstructionCard(
-                title: "問題",
-                icon: "questionmark.circle.fill",
-                color: ModernTheme.secondary
-            ) {
-                Text(quest.prompt)
-                    .font(ModernFont.bodyLarge)
-                    .foregroundColor(ModernTheme.textPrimary)
-                    .lineSpacing(5)
+                    .font(.body)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("今回の目標")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(ModernTheme.primary)
+                    Text(quest.prompt)
+                        .font(.title3.weight(.semibold))
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ModernTheme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
             }
 
             if let diagram = transferDiagram {
@@ -95,6 +97,10 @@ struct QuestLessonView: View {
                         .foregroundColor(ModernTheme.textSecondary)
                 }
             } else {
+                Text("コマンドを入力する演習ではありません。目的に合う操作を選び、固定の例で結果を確認します。")
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 CommandChoiceSection(
                     title: "選択肢",
                     options: quest.options,
@@ -135,7 +141,7 @@ struct QuestLessonView: View {
 
                 if vm.currentLessonState == .waiting {
                     PrimaryActionButton(
-                        title: vm.isExecuting ? "実行中..." : "実行",
+                        title: quest.typedPractice != nil ? (vm.isExecuting ? "模擬実行中..." : "模擬実行") : "選択を確認",
                         icon: vm.isExecuting ? "hourglass" : "play.fill",
                         style: .primary,
                         color: course.level.modernColor,

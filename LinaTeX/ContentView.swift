@@ -62,14 +62,16 @@ struct LessonView: View {
     @State private var selectedTab: LessonTab = .learning
     @State private var dialogueProgress = LessonDialogueProgress()
     @State private var keyboardVisible = false
+    @State private var showsTeachingReference = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var pinsGuideAction: Bool { dynamicTypeSize.isAccessibilitySize }
-    // At the largest text setting, permanent tabs and their explanatory
-    // text would consume most of the scroll viewport. Keep them in content.
-    private var usesInlineTabs: Bool { dynamicTypeSize == .accessibility5 }
+    // At accessibility text sizes keep navigation in the scroll content.
+    // Only the primary action remains pinned, plus the established AX5
+    // choice shortcut where the reading distance is exceptionally long.
+    private var usesInlineTabs: Bool { dynamicTypeSize.isAccessibilitySize }
     private var needsGuideChoiceJump: Bool {
-        guard usesInlineTabs, !dialogueProgress.finished, !dialogueProgress.revealed else { return false }
+        guard dynamicTypeSize == .accessibility5, !dialogueProgress.finished, !dialogueProgress.revealed else { return false }
         let turns = LessonDialogue.turns(for: lesson)
         return turns.indices.contains(dialogueProgress.index) && !turns[dialogueProgress.index].choices.isEmpty
     }
@@ -92,6 +94,15 @@ struct LessonView: View {
     private var isConceptOnly: Bool {
         if case .concept = lesson.content { return true }
         return false
+    }
+
+    private var lessonKind: String {
+        switch lesson.content {
+        case .concept: return "理解する授業"
+        case .quest(let quest): return quest.typedPractice == nil ? "操作を選ぶ練習" : "コマンド入力ラボ"
+        case .scenario: return "実務ケース"
+        case .quiz: return "理解度チェック"
+        }
     }
 
     var body: some View {
@@ -149,35 +160,23 @@ struct LessonView: View {
                     VStack(spacing: 0) {
                         ScrollView {
                             VStack(spacing: 14) {
-                                // Lesson header card
-                                HStack(spacing: 12) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(course.level.modernSoft)
-                                            .frame(width: 44, height: 44)
-                                        Text(lesson.emoji)
-                                            .font(.system(size: 24))
-                                    }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(lesson.title)
-                                            .font(ModernFont.headlineSmall)
-                                            .foregroundColor(ModernTheme.textPrimary)
-                                        HStack(spacing: 6) {
-                                            HStack(spacing: 2) {
-                                                Image(systemName: "clock.fill").font(.system(size: 9))
-                                                Text("\(lesson.estimatedMinutes)分").font(ModernFont.labelSmall)
-                                            }
-                                            .foregroundColor(ModernTheme.textTertiary)
-                                            Text(lesson.content.typeLabel)
-                                                .modernPill(color: course.level.modernColor)
-                                        }
-                                    }
-                                    Spacer()
+                                // A quiet editorial title, not an extra card.
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(lessonKind)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(ModernTheme.primary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(lesson.title)
+                                        .font(.title2.weight(.bold))
+                                        .foregroundColor(ModernTheme.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityAddTraits(.isHeader)
+                                    Label("目安 \(lesson.estimatedMinutes)分", systemImage: "clock")
+                                        .font(.caption)
+                                        .foregroundColor(ModernTheme.textSecondary)
                                 }
-                                .padding(12)
-                                .background(RoundedRectangle(cornerRadius: 14).fill(ModernTheme.bgCard))
-                                .shadow(color: ModernTheme.shadowColor, radius: 6, x: 0, y: 1)
-                                .padding(.horizontal, 16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 20)
                                 .id("lessonTop")
 
                                 if isConceptOnly {
@@ -205,13 +204,15 @@ struct LessonView: View {
 
                                 } else {
                                     // Quest / Scenario / Quiz: Learning ↔ Problem tabs
-                                    LessonFlowIndicator(
-                                        currentTab: selectedTab,
-                                        isCompleted: vm.isLessonCompleted(lesson),
-                                        color: course.level.modernColor,
-                                        guideFinished: dialogueProgress.finished
-                                    )
-                                    .padding(.horizontal, 16)
+                                    if !dynamicTypeSize.isAccessibilitySize {
+                                        LessonFlowIndicator(
+                                            currentTab: selectedTab,
+                                            isCompleted: vm.isLessonCompleted(lesson),
+                                            color: course.level.modernColor,
+                                            guideFinished: dialogueProgress.finished
+                                        )
+                                        .padding(.horizontal, 16)
+                                    }
 
                                     Group {
                                         if selectedTab == .learning {
@@ -220,6 +221,19 @@ struct LessonView: View {
                                             }
                                                 .onAppear { vm.resetLesson() }
                                         } else {
+                                            Button {
+                                                showsTeachingReference = true
+                                            } label: {
+                                                Label("解説をもう一度読む", systemImage: "book")
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundColor(ModernTheme.primary)
+                                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                                    .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .padding(.horizontal, 20)
+                                            .accessibilityIdentifier("practice-teaching-reference")
+
                                             switch lesson.content {
                                             case .concept(let concept):
                                                 ConceptLessonView(concept: concept, course: course)
@@ -295,6 +309,25 @@ struct LessonView: View {
             }
         }
         .navigationBarBackButtonHidden(true)
+        .sheet(isPresented: $showsTeachingReference) {
+            NavigationStack {
+                ScrollView {
+                    LessonLearningTabView(lesson: lesson, course: course, progress: .constant(dialogueProgress), referenceOnly: true) {}
+                        .frame(maxWidth: 680)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                }
+                .background(ModernTheme.bgPrimary)
+                .navigationTitle("授業の解説")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("閉じる") { showsTeachingReference = false }
+                            .accessibilityIdentifier("practice-reference-close")
+                    }
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .onAppear {
@@ -391,13 +424,18 @@ struct LessonView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 TabSelectorButton(
-                    icon: "bubble.left.and.bubble.right.fill", label: "ガイド",
+                    icon: "book", label: selectedTab == .problem ? "解説を参照" : "授業",
                     isSelected: selectedTab == .learning,
                     color: course.level.modernColor
                 ) {
-                    withAnimation(.easeInOut(duration: 0.25)) { selectedTab = .learning }
+                    // Learning while working must not recreate the exercise or
+                    // reset a submitted command, a scenario step, or an answer.
+                    if selectedTab == .problem {
+                        showsTeachingReference = true
+                    }
                 }
                 .accessibilityIdentifier("lesson-footer-guide")
+                .accessibilityHint(selectedTab == .problem ? "実践をそのまま残し、授業の解説を開きます" : "授業を表示中です")
                 TabSelectorButton(
                     icon: "terminal", label: "実践",
                     isSelected: selectedTab == .problem,
@@ -416,7 +454,7 @@ struct LessonView: View {
             .background(ModernTheme.bgCard.opacity(0.85))
             .overlay(Rectangle().fill(ModernTheme.border).frame(height: 1), alignment: .top)
             if !canPractice {
-                Text("ガイドで考え方を整理すると実践が開きます")
+                Text("授業と例を確認してから実践へ進めます")
                     .font(.caption)
                     .foregroundStyle(ModernTheme.textSecondary)
                     .padding(.horizontal, 16)

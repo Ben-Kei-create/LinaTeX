@@ -22,10 +22,12 @@ struct HomeView: View {
                         // The completed lesson's reward should be visible near
                         // the top even when the next lesson title spans many lines.
                         maximumTextProgressOverview
+                        firstPracticalEntry
                         nextLesson
                         maximumTextProgressDetails
                         tagline
                     } else {
+                        firstPracticalEntry
                         nextLesson
                         progressSummary
                     }
@@ -76,6 +78,37 @@ struct HomeView: View {
         Text("Linuxを、手を動かしながら学ぶ。")
             .font(.subheadline)
             .foregroundColor(ModernTheme.textSecondary)
+    }
+
+    @ViewBuilder
+    private var firstPracticalEntry: some View {
+        if let first = vm.firstPracticalLesson() {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("はじめてのターミナル")
+                    .font(.title2.bold())
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("同じ名前のメモが別のフォルダにもある。編集前に、今いる場所を確かめる方法から学びましょう。")
+                    .font(.body)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    vm.navigateToLesson(first.lesson, in: first.course)
+                } label: {
+                    Label("最初のコマンドを学ぶ", systemImage: "terminal")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ModernTheme.primary)
+                .accessibilityIdentifier("home-first-practical")
+                Text("実際の入力を試せます · 目安 \(first.lesson.estimatedMinutes)分")
+                    .font(.caption)
+                    .foregroundColor(ModernTheme.textSecondary)
+                Divider()
+            }
+        }
     }
 
     private var nextLesson: some View {

@@ -217,6 +217,7 @@ extension CurriculumDataTests {
                 let turns = LessonDialogue.turns(for: lesson)
                 XCTAssertEqual(turns.count, 1)
                 XCTAssertTrue(turns.allSatisfy { $0.correctChoice == nil && $0.example == nil })
+                XCTAssertEqual(turns.first?.explanation, QuizFoundation.material(for: lesson), lesson.title)
             }
         }
     }
@@ -942,5 +943,62 @@ extension CurriculumDataTests {
             XCTAssertEqual(progress.feedback(for: question), question.choices[question.correctIndex].feedback)
         }
         XCTAssertTrue(ScenarioReasoningProgress().canAdvance(for: nil), "Other scenario stages remain unchanged")
+    }
+}
+
+
+extension CurriculumDataTests {
+    @MainActor
+    func testInstructorExamplesCoverAllCommandsAndRealPracticeFixtures() throws {
+        let keys = ["pwd", "ls", "cd", "cp", "mv", "rm", "mkdir", "touch", "cat", "grep", "sed", "wc", "chmod", "bash", "./script", "ssh", "curl", "jq", "df", "du", "ps", "pgrep", "kill", "find", "journalctl", "id", "ip", "ping", "apt", "traceroute", "netstat", "useradd", "usermod", "passwd", "systemctl"]
+        XCTAssertEqual(keys.count, 35)
+        for key in keys {
+            let example = try XCTUnwrap(TeachingCurriculum.workedExample(for: key), key)
+            XCTAssertFalse(example.explanation.isEmpty, key)
+            XCTAssertFalse(example.before.isEmpty, key)
+            XCTAssertFalse(example.command.isEmpty, key)
+            XCTAssertFalse(example.after.isEmpty, key)
+            XCTAssertFalse(example.interpretation.isEmpty, key)
+        }
+        let all = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        var standalone = 0
+        var typedStages = 0
+        var scenarioCount = 0
+        for lesson in all {
+            switch lesson.content {
+            case .quest(let quest):
+                if let practice = quest.typedPractice {
+                    standalone += 1
+                    let worked = try XCTUnwrap(TeachingCurriculum.practiceWorkedExample(for: practice), lesson.title)
+                    if !["pwd", "id"].contains(practice.command) {
+                        XCTAssertFalse(worked.command.components(separatedBy: "\n").contains(practice.command), lesson.title)
+                    }
+                } else {
+                    XCTAssertGreaterThan(quest.answer.split(separator: " ").count, 1, lesson.title)
+                    XCTAssertTrue(quest.options.contains { $0.command == quest.answer }, lesson.title)
+                }
+            case .scenario(let scenario):
+                scenarioCount += 1
+                XCTAssertNotNil(TeachingCurriculum.scenarioOverview(for: lesson), lesson.title)
+                for step in scenario.steps {
+                    if let practice = step.typedPractice {
+                        typedStages += 1
+                        XCTAssertNotNil(TeachingCurriculum.practiceWorkedExample(for: practice), step.prompt)
+                    } else {
+                        XCTAssertGreaterThan(step.answer.split(separator: " ").count, 1, step.prompt)
+                        XCTAssertTrue(step.options.contains { $0.command == step.answer }, step.prompt)
+                        let key = step.answer.split(separator: " ").first.map(String.init) ?? ""
+                        XCTAssertNotNil(TeachingCurriculum.workedExample(for: key), step.prompt)
+                    }
+                }
+            default: break
+            }
+            for turn in LessonDialogue.turns(for: lesson) where !turn.choices.isEmpty {
+                XCTAssertNotNil(turn.workedExample, lesson.title)
+            }
+        }
+        XCTAssertEqual(standalone, 12)
+        XCTAssertEqual(typedStages, 18)
+        XCTAssertEqual(scenarioCount, 12)
     }
 }

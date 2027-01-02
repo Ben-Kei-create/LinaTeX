@@ -93,9 +93,31 @@ final class DialogueJourneyUITests: XCTestCase {
 
     @MainActor
     private func finishGuide(in app: XCUIApplication, screenshotPrefix: String) {
+        // A novice must receive the actual pre-teaching and worked example
+        // before being asked to infer the purpose of cp.
+        let teaching = app.staticTexts["guide-teaching-text"]
+        let exampleBefore = app.staticTexts["guide-example-before"]
+        let exampleCommand = app.staticTexts["guide-example-command"]
+        let exampleAfter = app.staticTexts["guide-example-after"]
+        let question = app.staticTexts["guide-question-text"]
+        XCTAssertTrue(teaching.waitForExistence(timeout: 15))
+        XCTAssertTrue(teaching.label.contains("cp"), "The prerequisite must explain the command")
+        XCTAssertTrue(exampleBefore.exists && exampleCommand.exists && exampleAfter.exists)
+        XCTAssertTrue(exampleBefore.label.contains("lesson.txt"))
+        XCTAssertTrue(exampleCommand.label.contains("cp lesson.txt lesson.bak"))
+        XCTAssertTrue(exampleAfter.label.contains("lesson.txt  lesson.bak"))
+        XCTAssertTrue(exampleAfter.label.contains("color=blue"))
+        XCTAssertFalse(exampleCommand.label.contains("notes.bak"), "The worked example must differ from the upcoming question")
+        XCTAssertFalse(exampleCommand.label.contains("config_backup.txt"), "Teach using a different example than the practical test")
+        XCTAssertTrue(question.exists)
+        XCTAssertLessThan(teaching.frame.minY, question.frame.minY, "Teaching must precede the question in reading order")
+        scrollTo(teaching, in: app)
+        capture(screenshotPrefix + "-lesson-teaching-first", app: app)
+        scrollTo(exampleCommand, in: app)
+        capture(screenshotPrefix + "-lesson-worked-example", app: app)
         let reason = action("理由を確認する", in: app)
         XCTAssertTrue(reason.waitForExistence(timeout: 12))
-        XCTAssertFalse(reason.isEnabled, "Explanation must stay locked until a prediction is made")
+        XCTAssertFalse(reason.isEnabled, "Answer feedback must stay locked until a prediction is made")
         let wrongPrediction = app.buttons["guide-choice-0"]
         tap(wrongPrediction, in: app)
         // Verify the chosen answer, not just that some answer unlocked reveal.
@@ -209,6 +231,23 @@ final class DialogueJourneyUITests: XCTestCase {
         expectResult("config.txt  config_backup.txt", in: app)
         expectResult("元と控えの内容は同じ", in: app)
         capture("standard-verified-copy", app: app)
+        // Refer back to the actual teaching without resetting a validated
+        // command, prediction or result by switching lesson tabs.
+        let reference = app.buttons["practice-teaching-reference"]
+        tap(reference, in: app)
+        let closeReference = app.buttons["practice-reference-close"]
+        XCTAssertTrue(closeReference.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["guide-teaching-text"].firstMatch.exists)
+        capture("standard-practice-reference", app: app)
+        closeReference.tap()
+        expectResult("元と控えの内容は同じ", in: app)
+        XCTAssertEqual(field.value as? String, "cp config.txt config_backup.txt")
+        // The old guide tab is now a safe reference entrance as well.
+        tap(app.buttons["lesson-footer-guide"], in: app)
+        XCTAssertTrue(closeReference.waitForExistence(timeout: 15))
+        closeReference.tap()
+        expectResult("元と控えの内容は同じ", in: app)
+        XCTAssertEqual(field.value as? String, "cp config.txt config_backup.txt")
         let newSource = app.descendants(matching: .any)["file-after-0"].firstMatch
         XCTAssertTrue(newCopy.waitForExistence(timeout: 15))
         XCTAssertTrue(newSource.label.contains("config.txt"))
@@ -798,6 +837,60 @@ final class DialogueJourneyUITests: XCTestCase {
                        "Reasoning retries must not award extra XP")
         capture("files-completed-home-xp", app: app)
     }
+    @MainActor
+    func testFirstPracticalLessonFromHome() {
+        runFirstPracticalLessonFromHome(maximumText: false)
+    }
+
+    @MainActor
+    func testMaximumTextFirstPracticalLessonFromHome() {
+        runFirstPracticalLessonFromHome(maximumText: true)
+    }
+
+    @MainActor
+    private func runFirstPracticalLessonFromHome(maximumText: Bool) {
+        let app = launch(maximumText: maximumText, home: true)
+        let home = app.scrollViews["home-scroll"]
+        XCTAssertTrue(home.waitForExistence(timeout: 12))
+        let first = app.buttons["home-first-practical"]
+        for _ in 0..<10 where !first.isHittable { home.swipeUp() }
+        XCTAssertTrue(first.isHittable, "A new learner must find the practical entry")
+        capture("first-use-home", app: app)
+        first.tap()
+        let teaching = app.staticTexts["guide-teaching-text"]
+        XCTAssertTrue(teaching.waitForExistence(timeout: 15))
+        XCTAssertTrue(teaching.label.contains("pwd"))
+        let question = app.staticTexts["guide-question-text"]
+        XCTAssertTrue(question.exists)
+        XCTAssertLessThan(teaching.frame.minY, question.frame.minY)
+        scrollTo(teaching, in: app)
+        capture("first-use-pwd-teaching", app: app)
+        if maximumText {
+            let jump = app.buttons["guide-choice-jump"]
+            if jump.exists && jump.isHittable { jump.tap() }
+        }
+        tap(app.buttons["guide-choice-0"], in: app)
+        tap(action("理由を確認する", in: app), in: app)
+        tap(action("次の会話へ", in: app), in: app)
+        tap(action("考えたので解説を見る", in: app), in: app)
+        tap(action("ガイドを終える", in: app), in: app)
+        tap(action("実践へ進む", in: app), in: app)
+        let field = app.textFields["practice-command"]
+        tap(field, in: app)
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.waitForExistence(timeout: 8) { tap(field, in: app) }
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 12))
+        field.typeText("pwd")
+        XCTAssertEqual(field.value as? String, "pwd")
+        field.typeText("\n")
+        expectResult("/home/learner/workshop", in: app)
+        scrollTo(app.otherElements["practice-result"].firstMatch, in: app)
+        capture("first-use-pwd-result", app: app)
+        tap(app.buttons["practice-finish"], in: app)
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        XCTAssertFalse(first.exists, "Continuing learners keep the ordinary curriculum route")
+    }
+
     // Exercise the user's actual Home → Dictionary entry point. The
     // isolated launch only skips the other test fixtures, not navigation.
     @MainActor

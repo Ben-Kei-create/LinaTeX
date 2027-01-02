@@ -21,11 +21,11 @@ struct LessonFlowIndicator: View {
                 icon: "bubble.left.and.bubble.right.fill",
                 label: "ガイド",
                 isActive: currentTab == .learning,
-                isDone: guideFinished || currentTab == .problem || isCompleted,
+                isDone: guideFinished || isCompleted,
                 color: color
             )
 
-            FlowConnector(isActive: guideFinished || currentTab == .problem || isCompleted, color: color)
+            FlowConnector(isActive: guideFinished || isCompleted, color: color)
 
             FlowStep(
                 icon: "terminal",

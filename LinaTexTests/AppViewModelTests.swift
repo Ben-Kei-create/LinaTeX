@@ -154,7 +154,7 @@ extension AppViewModelTests {
         let legacyLesson = try XCTUnwrap(basicsCourseLessons.first { $0.title == "rm - ファイル削除クエスト" })
         guard case .quest(let legacyQuest) = legacyLesson.content else { return XCTFail("Expected legacy quest") }
         XCTAssertNil(legacyQuest.typedPractice)
-        vm.executeQuest(legacyQuest, enteredCommand: "rm")
+        vm.executeQuest(legacyQuest, enteredCommand: "rm old_run.log")
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(vm.currentLessonState == .correct)
         XCTAssertEqual(vm.terminalOutput, legacyQuest.simulatedOutput)

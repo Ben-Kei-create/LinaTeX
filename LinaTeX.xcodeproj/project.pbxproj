@@ -30,6 +30,7 @@
 		A56E6D592F9B86CF00DB1F2E /* LessonImplementations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56E6D4C2F9B86CF00DB1F2E /* LessonImplementations.swift */; };
 		A56E6D5C2F9B86DC00DB1F2E /* Quest.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56E6D5A2F9B86DC00DB1F2E /* Quest.swift */; };
 		A56E6D672F9B86E800DB1F2E /* CurriculumData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56E6D602F9B86E800DB1F2E /* CurriculumData.swift */; };
+		D9A0C01A55F0E22345100001 /* QuizFoundation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A0C01A55F0E22345100002 /* QuizFoundation.swift */; };
 		A56E6D692F9B86E800DB1F2E /* PracticalScenariosAdvanced.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56E6D642F9B86E800DB1F2E /* PracticalScenariosAdvanced.swift */; };
 		A56E6D6C2F9B86E800DB1F2E /* AdvancedPracticalScenarios.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56E6D5E2F9B86E800DB1F2E /* AdvancedPracticalScenarios.swift */; };
 		A56E6D772F9B870100DB1F2E /* LinaTeXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56E6D752F9B870100DB1F2E /* LinaTeXApp.swift */; };
@@ -70,6 +71,7 @@
 		A56E6D5A2F9B86DC00DB1F2E /* Quest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Quest.swift; sourceTree = "<group>"; };
 		A56E6D5E2F9B86E800DB1F2E /* AdvancedPracticalScenarios.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedPracticalScenarios.swift; sourceTree = "<group>"; };
 		A56E6D602F9B86E800DB1F2E /* CurriculumData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurriculumData.swift; sourceTree = "<group>"; };
+		D9A0C01A55F0E22345100002 /* QuizFoundation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizFoundation.swift; sourceTree = "<group>"; };
 		A56E6D642F9B86E800DB1F2E /* PracticalScenariosAdvanced.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticalScenariosAdvanced.swift; sourceTree = "<group>"; };
 		A56E6D702F9B86F900DB1F2E /* color_updates.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = color_updates.md; sourceTree = "<group>"; };
 		A56E6D712F9B86F900DB1F2E /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 			children = (
 				A56E6D5E2F9B86E800DB1F2E /* AdvancedPracticalScenarios.swift */,
 				A56E6D602F9B86E800DB1F2E /* CurriculumData.swift */,
+				D9A0C01A55F0E22345100002 /* QuizFoundation.swift */,
 				A56E6D642F9B86E800DB1F2E /* PracticalScenariosAdvanced.swift */,
 			);
 			path = Data;
@@ -315,6 +318,7 @@
 				A5056D0E2F97BB940019CF44 /* ContentView.swift in Sources */,
 				A56E6D542F9B86CF00DB1F2E /* ParticleEffects.swift in Sources */,
 				A56E6D672F9B86E800DB1F2E /* CurriculumData.swift in Sources */,
+				D9A0C01A55F0E22345100001 /* QuizFoundation.swift in Sources */,
 				A56E6D692F9B86E800DB1F2E /* PracticalScenariosAdvanced.swift in Sources */,
 				A56E6D6C2F9B86E800DB1F2E /* AdvancedPracticalScenarios.swift in Sources */,
 				A56E6D772F9B870100DB1F2E /* LinaTeXApp.swift in Sources */,

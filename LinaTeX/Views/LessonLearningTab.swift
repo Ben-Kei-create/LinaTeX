@@ -17,11 +17,13 @@ struct LessonDialogueTurn: Identifiable {
     let explanation: String
     let example: String?
     let caution: String?
+    let workedExample: TeachingWorkedExample?
 }
 
 struct LessonDialogueProgress: Codable, Equatable {
     // Missing revision in a v1 save decodes as nil. Earlier completed turns stay valid.
-    private static let currentRevision = 2
+    // Revision 3 changes the teaching material from question-first to instruction-first.
+    private static let currentRevision = 3
     var revision: Int? = LessonDialogueProgress.currentRevision
     var index = 0
     var selectedChoice: Int?
@@ -183,23 +185,25 @@ enum LessonDialogue {
         var commands = Set<String>()
 
         func append(situation: String, prompt: String, choices: [String] = [], correct: Int? = nil, feedback: [String] = [],
-                    explanation: String, example: String? = nil, caution: String? = nil) {
+                    explanation: String, example: String? = nil, caution: String? = nil, workedExample: TeachingWorkedExample? = nil) {
             result.append(.init(id: result.count, situation: situation, prompt: prompt, choices: choices,
-                                correctChoice: correct, choiceFeedback: feedback, explanation: explanation, example: example, caution: caution))
+                                correctChoice: correct, choiceFeedback: feedback, explanation: explanation, example: example, caution: caution, workedExample: workedExample))
         }
         func addCommand(_ command: String) {
             let key = commandKey(command)
             guard !key.isEmpty, !commands.contains(key), let note = commandTeachingNotes[key] else { return }
             commands.insert(key)
             append(situation: note.situation, prompt: note.question, choices: note.choices,
-                   correct: note.correct, feedback: note.feedback, explanation: note.why, example: note.example, caution: note.caution)
+                   correct: note.correct, feedback: note.feedback, explanation: note.why, example: note.example, caution: note.caution,
+                   workedExample: TeachingCurriculum.workedExample(for: key))
         }
 
         switch lesson.content {
         case .concept(let concept):
             if let note = conceptTeachingNotes[lesson.title] {
                 append(situation: note.situation, prompt: note.question, choices: note.choices,
-                       correct: note.correct, feedback: note.feedback, explanation: note.why, example: note.example, caution: note.caution)
+                       correct: note.correct, feedback: note.feedback, explanation: note.why, example: note.example, caution: note.caution,
+                       workedExample: TeachingCurriculum.conceptWorkedExample(for: lesson.title))
             } else {
                 addCommand(lesson.title)
             }
@@ -215,20 +219,24 @@ enum LessonDialogue {
                 append(situation: "ガイドの例とは別の対象を使って、次は自分で試します。",
                        prompt: practice.reflectionPrompt,
                        explanation: practice.reflectionExplanation,
-                       caution: "次は完全なコマンドを自分で入力します。実際のファイルには触れない模擬練習です。")
+                       caution: "次は完全なコマンドを自分で入力します。実際のファイルには触れない模擬練習です。",
+                       workedExample: TeachingCurriculum.practiceWorkedExample(for: practice))
             } else {
                 append(situation: quest.scenario, prompt: quest.prompt,
-                       explanation: "作業の目的と対象を整理してから、コマンドを選びます。実践では選択肢を見て自分で判断し、出力で結果を確かめましょう。",
-                       caution: "次の実践では、ガイドの例から学んだことを使い、今回の目的に合う操作を自分で選びます。必要ならヒントを利用できます。")
+                       explanation: TeachingCurriculum.workedExample(for: commandKey(quest.answer))?.interpretation ?? quest.hint,
+                       caution: "次の実践では、引数を含む完全なコマンドを選び、模擬出力から結果を確かめます。",
+                       workedExample: TeachingCurriculum.workedExample(for: commandKey(quest.answer)))
             }
         case .scenario(let scenario):
             if let firstPractice = scenario.steps.first?.typedPractice, firstPractice is LogInspectionPractice {
                 append(situation: scenario.setup,
                        prompt: "ログ全体の行数と、エラー行だけの件数は同じでしょうか？ 全文を読む・絞り込む・数える操作をどんな順番でつなげますか？",
-                       explanation: "パイプ | は直前の出力を次の入力に渡します。全文を読み、必要な行へ絞り、それを数える順でつなげれば目的の件数を求められます。元のログは変更しません。")
+                       explanation: "パイプ | は直前の出力を次の入力に渡します。全文を読み、必要な行へ絞り、それを数える順でつなげれば目的の件数を求められます。元のログは変更しません。",
+                       workedExample: TeachingCurriculum.scenarioOverview(for: lesson))
             } else {
                 append(situation: scenario.setup, prompt: "ゴールは「\(scenario.goal)」。いきなり操作せず、確認と変更をどんな順番で進めるか考えましょう。",
-                       explanation: "状態を確認し、対象を決め、必要な操作だけ行い、結果を確認する。この順番を意識すると、問題の切り分けや誤操作の防止につながります。")
+                       explanation: TeachingCurriculum.scenarioOverview(for: lesson)?.interpretation ?? scenario.goal,
+                       workedExample: TeachingCurriculum.scenarioOverview(for: lesson))
             }
             for step in scenario.steps {
                 let count = result.count
@@ -240,14 +248,18 @@ enum LessonDialogue {
                     addCommand(step.answer)
                 }
                 if result.count == count && commandTeachingNotes[commandKey(step.answer)] == nil {
+                    let worked = step.typedPractice.flatMap { TeachingCurriculum.practiceWorkedExample(for: $0) }
+                        ?? TeachingCurriculum.workedExample(for: commandKey(step.answer))
+                        ?? TeachingCurriculum.scenarioOverview(for: lesson)
                     append(situation: step.prompt, prompt: "この手順で確認したい情報・変更したい対象は何でしょう？",
-                           explanation: "目的と対象を言葉にしてから選択肢を比較します。実践のヒントと模擬出力を使い、選んだ操作の結果を確かめます。")
+                           explanation: worked?.explanation ?? step.hint,
+                           workedExample: worked)
                 }
             }
         case .quiz(let quiz):
             append(situation: "これまでの「\(lesson.title)」を振り返りましょう。全\(quiz.questions.count)問で理解を確認します。",
                    prompt: "各コマンドについて、何を調べるためのものか、何が変わるか、何が変わらないかを思い出してください。",
-                   explanation: "選択肢の文字列を暗記するより、その動作と目的が一致するかを考えることが大切です。実践では回答後に解説が表示されます。")
+                   explanation: QuizFoundation.material(for: lesson) ?? "選択肢の動作と目的が一致するかを確認します。")
         }
         if result.isEmpty {
             append(situation: lesson.title, prompt: "このテーマについて知っていることを一つ思い出しましょう。",
@@ -259,11 +271,15 @@ enum LessonDialogue {
 
 // MARK: - Teaching UI
 
+/// The guide is an illustrated lesson followed by independent application.
+/// Existing progress is still the source of truth; reading a worked example
+/// does not earn XP or silently complete a question.
 struct LessonLearningTabView: View {
     let lesson: Lesson
     let course: Course
     @Binding var progress: LessonDialogueProgress
     var pinsPrimaryAction = false
+    var referenceOnly = false
     let onContinue: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -274,172 +290,356 @@ struct LessonLearningTabView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) {
-                    guideHeading
-                    guidePosition
+        VStack(alignment: .leading, spacing: 22) {
+            if referenceOnly {
+                Text("操作中も例と理由を確認できます。練習の入力や結果はそのまま残ります。")
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(turns) { turn in
+                    teachingSection(turn)
+                    Divider().overlay(ModernTheme.borderLight)
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    guideHeading
-                    Spacer(minLength: 8)
-                    guidePosition
-                }
-            }
-            ProgressView(value: progress.finished ? Double(turns.count) : Double(progress.index),
-                         total: Double(turns.count))
-                .tint(course.level.modernColor)
-                .accessibilityLabel("ガイドレッスンの進捗")
-
-            if progress.finished {
-                mentorBubble(title: "整理できましたか？", text: isConcept
-                    ? "説明を読み終えました。復習したいときはもう一度考えることもできます。"
-                    : "次は実践です。ここまでの理由を思い出しながら、自分で操作を選んで結果を確認しましょう。", icon: "checkmark.seal")
-                if !pinsPrimaryAction && !isConcept {
-                    LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
-                }
-                Button("ガイドをもう一度読む") { progress = LessonDialogueProgress() }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(course.level.modernColor)
-                    .frame(minHeight: 44)
-            } else {
-                let turn = turns[min(progress.index, turns.count - 1)]
-                // One conversation beat: read the situation, then think.
-                // The question has its own tone without a second outer card.
-                guidePromptCard(turn)
-                if !turn.choices.isEmpty {
-                    ForEach(turn.choices.indices, id: \.self) { index in
-                        choiceRow(turn.choices[index], index: index, correct: turn.correctChoice)
-                            .id(index == 0 ? "guide-first-choice-anchor" : "guide-choice-anchor-\(index)")
+                lessonHeader
+                if progress.finished {
+                    completionSummary
+                    if !pinsPrimaryAction && !isConcept {
+                        primaryAction
                     }
-                }
-                if !progress.revealed {
-                    if !pinsPrimaryAction {
-                        LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
-                    }
-                } else {
-                    if let correct = turn.correctChoice, let choice = progress.selectedChoice,
-                       let feedback = turn.feedback(for: choice) {
-                        mentorBubble(title: choice == correct ? "その考え方で合っています" : "選んだ操作を比べてみましょう",
-                                     text: feedback, textIdentifier: "guide-feedback-text", icon: choice == correct ? "checkmark.circle" : "arrow.left.arrow.right")
-                            .id("guide-feedback-anchor")
-                        DisclosureGroup("ほかの選択肢も比較する") {
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(turn.choices.indices.filter { $0 != choice }, id: \.self) { other in
-                                    if let comparison = turn.feedback(for: other) {
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(turn.choices[other])
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundColor(ModernTheme.textPrimary)
-                                            Text(comparison)
-                                                .font(.subheadline)
-                                                .foregroundColor(ModernTheme.textSecondary)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.top, 10)
-                        }
-                        .id(turn.id)
+                    Button("ガイドをもう一度読む") { progress = LessonDialogueProgress() }
                         .font(.subheadline.weight(.medium))
-                        .tint(course.level.modernColor)
-                        .padding(14)
-                        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundColor(ModernTheme.primary)
+                        .frame(minHeight: 44)
+                } else {
+                    let turn = turns[min(progress.index, turns.count - 1)]
+                    // Teach the prerequisite before presenting a problem. The
+                    // worked example uses a separate subject from the exercise.
+                    teachingSection(turn)
+                    exerciseSection(turn)
+
+                    if progress.revealed {
+                        reviewSection(turn)
                     }
-                    mentorBubble(title: "なぜ必要なのか", text: turn.explanation, icon: "lightbulb")
-                        .id("guide-explanation-anchor")
-                    if let example = turn.example {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("実端末での入力・出力例", systemImage: "terminal")
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(ModernTheme.textSecondary)
-                            CodeBlock(text: example, accent: course.level.modernColor)
-                            Text("教材での例示です。ここから実際のコマンドは実行しません。")
-                                .font(.caption)
-                                .foregroundColor(ModernTheme.textSecondary)
-                        }
-                    }
-                    if let caution = turn.caution {
-                        mentorBubble(title: "覚えておきたいこと", text: caution, icon: "exclamationmark.shield")
-                    }
+
                     if !pinsPrimaryAction {
-                        LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
+                        primaryAction
                     }
                 }
             }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 10)
+        .padding(.bottom, 16)
     }
 
-    private var guideHeading: some View {
-        Text(isConcept ? "考え方のガイド" : "ガイドレッスン")
-            .font(.title3.weight(.semibold))
+    private var primaryAction: some View {
+        LessonGuidePrimaryAction(lesson: lesson, course: course, progress: $progress, onContinue: onContinue)
+    }
+
+    private var lessonHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("授業")
+                        .font(.title2.weight(.bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    position
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("授業")
+                        .font(.title2.weight(.bold))
+                        .accessibilityAddTraits(.isHeader)
+                    position
+                }
+            }
             .foregroundColor(ModernTheme.textPrimary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
+            ProgressView(value: progress.finished ? Double(turns.count) : Double(progress.index),
+                         total: Double(turns.count))
+                .tint(ModernTheme.primary)
+                .accessibilityLabel("ガイドレッスンの進捗")
+            Text("解説と例 → 自分で判断 → 理由を確認")
+                .font(.subheadline)
+                .foregroundColor(ModernTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
-    private var guidePosition: some View {
-        Text(progress.finished ? "ガイド完了" : "会話 \(min(progress.index + 1, turns.count)) / \(turns.count)")
-            .font(.subheadline.monospacedDigit().weight(.medium))
+    private var position: some View {
+        Text(progress.finished ? "ガイド完了" : "\(min(progress.index + 1, turns.count)) / \(turns.count)")
+            .font(.subheadline.monospacedDigit().weight(.semibold))
             .foregroundColor(ModernTheme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func guidePromptCard(_ turn: LessonDialogueTurn) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            mentorSection(title: "こんなとき", text: turn.situation, icon: "bubble.left")
-                .padding(16)
-            Divider().overlay(ModernTheme.borderLight)
-            mentorSection(title: "あなたならどうする？", text: turn.prompt, icon: "questionmark.bubble", emphasizesQuestion: true)
-                .padding(16)
-                .background(ModernTheme.primarySoft.opacity(0.55))
+    private func teachingSection(_ turn: LessonDialogueTurn) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            phaseHeading("01", title: "講師の解説", symbol: "book.closed")
+            if let worked = turn.workedExample {
+                Text(worked.explanation)
+                    .font(.body)
+                    .lineSpacing(5)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("guide-teaching-text")
+                workedExample(worked)
+                Text(worked.interpretation)
+                    .font(.body)
+                    .lineSpacing(5)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("guide-example-interpretation")
+                if let caution = worked.caution ?? turn.caution {
+                    cautionNote(caution)
+                }
+            } else {
+                // Legacy concept sections already have substantive teaching
+                // material. Never hide it behind a guess-first button.
+                Text(turn.explanation)
+                    .font(.body)
+                    .lineSpacing(5)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("guide-teaching-text")
+                if let example = turn.example {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("操作例（実行はしません）")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(ModernTheme.terminalSecondary)
+                        Text(verbatim: example)
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundColor(ModernTheme.terminalMint)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("guide-example-command")
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(ModernTheme.terminalInk, in: RoundedRectangle(cornerRadius: 14))
+                }
+                if let caution = turn.caution {
+                    cautionNote(caution)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ModernTheme.bgCard)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ModernTheme.border, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("guide-conversation-prompt")
+        .id("guide-teaching-anchor")
     }
 
-    private func mentorSection(title: String, text: String, textIdentifier: String? = nil, icon: String, emphasizesQuestion: Bool = false) -> some View {
-        let bodyText = Text(text)
-            .font(emphasizesQuestion ? .body.weight(.semibold) : .body)
-            .foregroundColor(ModernTheme.textPrimary)
-            .lineSpacing(4)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Image(systemName: icon)
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
+    private func workedExample(_ example: TeachingWorkedExample) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "terminal")
+                    .accessibilityHidden(true)
+                Text("一緒に例を見る")
+                    .font(.headline)
                     .accessibilityAddTraits(.isHeader)
             }
-            .foregroundColor(ModernTheme.primary)
-            if let textIdentifier {
-                bodyText.accessibilityIdentifier(textIdentifier)
+            .foregroundColor(ModernTheme.terminalMint)
+            Text("教材の例です。実際の端末は操作しません。")
+                .font(.caption)
+                .foregroundColor(ModernTheme.terminalSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            exampleStage("操作前", detail: example.before, identifier: "guide-example-before", accent: ModernTheme.terminalSecondary)
+            Image(systemName: "arrow.down")
+                .foregroundColor(ModernTheme.terminalMint)
+                .accessibilityHidden(true)
+            exampleStage("使うコマンド", detail: example.command, identifier: "guide-example-command", accent: ModernTheme.terminalMint)
+            Image(systemName: "arrow.down")
+                .foregroundColor(ModernTheme.terminalMint)
+                .accessibilityHidden(true)
+            exampleStage("操作後・確認できる結果", detail: example.after, identifier: "guide-example-after", accent: .white)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.terminalInk, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func exampleStage(_ title: String, detail: String, identifier: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(ModernTheme.terminalSecondary)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: detail)
+                .font(.system(.body, design: .monospaced))
+                .foregroundColor(accent)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func cautionNote(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label("操作前に確認", systemImage: "exclamationmark.shield")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(ModernTheme.warning)
+                .accessibilityAddTraits(.isHeader)
+            Text(text)
+                .font(.subheadline)
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(ModernTheme.warning).frame(width: 3)
+        }
+    }
+
+    private func exerciseSection(_ turn: LessonDialogueTurn) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider().overlay(ModernTheme.borderLight)
+            phaseHeading("02", title: "あなたの番", symbol: "person.crop.circle")
+            // The new situation must be distinct from the worked example.
+            VStack(alignment: .leading, spacing: 9) {
+                Text("こんな場面では？")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(ModernTheme.textSecondary)
+                Text(turn.situation)
+                    .font(.body)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(turn.prompt)
+                    .font(.title3.weight(.semibold))
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("guide-question-text")
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ModernTheme.primarySoft, in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("guide-conversation-prompt")
+
+            if turn.choices.isEmpty {
+                Text("ここまでの例を手がかりに、自分の言葉で説明してみましょう。")
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                bodyText
+                Text("目的に合うものを一つ選んでください。")
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.textSecondary)
+                ForEach(turn.choices.indices, id: \.self) { index in
+                    choiceRow(turn.choices[index], index: index, correct: turn.correctChoice)
+                        .id(index == 0 ? "guide-first-choice-anchor" : "guide-choice-anchor-\(index)")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func mentorBubble(title: String, text: String, textIdentifier: String? = nil, icon: String = "bubble.left") -> some View {
-        mentorSection(title: title, text: text, textIdentifier: textIdentifier, icon: icon)
-            .padding(16)
-            .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ModernTheme.border, lineWidth: 1))
+    private func reviewSection(_ turn: LessonDialogueTurn) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Divider().overlay(ModernTheme.borderLight)
+            phaseHeading("03", title: "答え合わせと要点", symbol: "checkmark.seal")
+            if let correct = turn.correctChoice,
+               let selected = progress.selectedChoice,
+               let feedback = turn.feedback(for: selected) {
+                let isCorrect = selected == correct
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(isCorrect ? "目的に合っています" : "選んだ操作を見直そう",
+                          systemImage: isCorrect ? "checkmark.circle.fill" : "arrow.left.arrow.right")
+                        .font(.headline)
+                        .foregroundColor(isCorrect ? ModernTheme.success : ModernTheme.warning)
+                    Text(feedback)
+                        .font(.body)
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("guide-feedback-text")
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(isCorrect ? ModernTheme.successSoft : ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+                .id("guide-feedback-anchor")
+
+                // Compare every alternative without making the learner hunt
+                // through another disclosure to find why it is unsuitable.
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("選択肢を比べる")
+                        .font(.headline)
+                        .foregroundColor(ModernTheme.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(turn.choices.indices.filter { $0 != selected }, id: \.self) { index in
+                        if let comparison = turn.feedback(for: index) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Label(turn.choices[index], systemImage: index == correct ? "checkmark.circle" : "minus.circle")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(index == correct ? ModernTheme.success : ModernTheme.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(comparison)
+                                    .font(.subheadline)
+                                    .foregroundColor(ModernTheme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.vertical, 5)
+                        }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("覚えておく理由")
+                    .font(.headline)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(turn.explanation)
+                    .font(.body)
+                    .lineSpacing(4)
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .id("guide-explanation-anchor")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var completionSummary: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("授業を読み終えました", systemImage: "checkmark.seal.fill")
+                .font(.title3.weight(.bold))
+                .foregroundColor(ModernTheme.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(isConcept ? "例と解説を振り返り、必要なときにもう一度読めます。"
+                           : "次は自分で操作します。例と異なる対象でも、目的・対象・結果を確認しましょう。")
+                .font(.body)
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !isConcept {
+                Label("教材内の模擬実行です。実ファイルは操作しません。", systemImage: "shield")
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ModernTheme.border))
+    }
+
+    private func phaseHeading(_ number: String, title: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                Text(number)
+                    .font(.system(.subheadline, design: .monospaced).weight(.bold))
+                    .foregroundColor(ModernTheme.primary)
+                    .accessibilityHidden(true)
+                Image(systemName: symbol)
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.primary)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(.title3.weight(.bold))
+                .foregroundColor(ModernTheme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     @ViewBuilder
@@ -447,13 +647,13 @@ struct LessonLearningTabView: View {
         let selected = progress.selectedChoice == index
         let isCorrect = progress.revealed && correct == index
         let isIncorrect = progress.revealed && selected && correct != index
-        let iconColor = isCorrect ? ModernTheme.success : isIncorrect ? ModernTheme.danger : course.level.modernColor
+        let color = isCorrect ? ModernTheme.success : isIncorrect ? ModernTheme.danger : ModernTheme.primary
         let fill = isCorrect ? ModernTheme.successSoft : isIncorrect ? ModernTheme.dangerSoft :
-            selected ? course.level.modernColor.opacity(0.11) : ModernTheme.bgCard
-        let outline = isCorrect || isIncorrect || selected ? iconColor : ModernTheme.border
-        let row = HStack(spacing: 10) {
+            selected ? ModernTheme.primarySoft : ModernTheme.bgCard
+        let border = selected || isCorrect || isIncorrect ? color : ModernTheme.border
+        let row = HStack(alignment: .center, spacing: 10) {
             Image(systemName: isCorrect ? "checkmark.circle.fill" : isIncorrect ? "xmark.circle.fill" : selected ? "largecircle.fill.circle" : "circle")
-                .foregroundColor(iconColor)
+                .foregroundColor(color)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.body.weight(selected ? .semibold : .regular))
@@ -463,14 +663,11 @@ struct LessonLearningTabView: View {
         }
         .padding(14)
         .frame(minHeight: 48)
-        .background(fill, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline))
+        .background(fill, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(border, lineWidth: selected ? 1.5 : 1))
         .contentShape(Rectangle())
 
         if progress.revealed {
-            // After revealing an explanation these rows are reference material,
-            // not controls. Avoid the disabled button treatment that washed out
-            // the command text just when the learner needs to compare it.
             row
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
@@ -479,20 +676,16 @@ struct LessonLearningTabView: View {
             Button {
                 guard !progress.revealed else { return }
                 progress.selectedChoice = index
-            } label: {
-                row
-            }
+            } label: { row }
             .buttonStyle(.plain)
             .accessibilityIdentifier("guide-choice-\(index)")
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityValue(selected ? "選択中" : "未選択")
         }
     }
-
 }
 
-/// The same guide state machine drives both the inline action and the pinned
-/// accessibility action. No alternate or shortened learning route is needed.
+/// Shared guide state machine, retaining stable identifiers for all actions.
 struct LessonGuidePrimaryAction: View {
     let lesson: Lesson
     let course: Course
@@ -506,40 +699,46 @@ struct LessonGuidePrimaryAction: View {
             if case .concept = lesson.content {
                 EmptyView()
             } else {
-                action("実践へ進む", icon: "terminal", action: onContinue)
+                action("実践へ進む", icon: "terminal", identifier: "実践へ進む", action: onContinue)
             }
         } else {
             let turn = turns[min(progress.index, turns.count - 1)]
             if progress.revealed {
-                action(progress.index + 1 == turns.count ? "ガイドを終える" : "次の会話へ",
-                       icon: "arrow.right") { progress.advance(count: turns.count) }
+                let last = progress.index + 1 == turns.count
+                action(last ? "ガイドを終える" : "次のテーマへ",
+                       icon: "arrow.right", identifier: last ? "ガイドを終える" : "次の会話へ") {
+                    progress.advance(count: turns.count)
+                }
             } else {
                 let needsChoice = !turn.choices.isEmpty && progress.selectedChoice == nil
-                action(turn.choices.isEmpty ? "考えたので解説を見る" : "理由を確認する",
-                       icon: "lightbulb") { progress.reveal(turn: turn) }
-                    .disabled(needsChoice)
-                    .opacity(needsChoice ? 0.45 : 1)
+                action(turn.choices.isEmpty ? "学んだことを振り返る" : "理由を確認する",
+                       icon: "lightbulb", identifier: turn.choices.isEmpty ? "考えたので解説を見る" : "理由を確認する",
+                       disabled: needsChoice) {
+                    progress.reveal(turn: turn)
+                }
             }
         }
     }
 
-    private func action(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func action(_ title: String, icon: String, identifier: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                Image(systemName: icon).accessibilityHidden(true)
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: disabled ? "lock.fill" : icon)
+                    .accessibilityHidden(true)
             }
-            .padding(15)
+            .padding(14)
             .frame(minHeight: 50)
-            .foregroundColor(ModernTheme.textPrimary)
-            .background(ModernTheme.bgCard, in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(course.level.modernColor, lineWidth: 1.5))
-            // The full outlined CTA is tappable, including the HStack's
-            // flexible space between its title and trailing icon.
+            .foregroundColor(disabled ? ModernTheme.textSecondary : ModernTheme.onAccent)
+            .background(disabled ? ModernTheme.bgCard : ModernTheme.primary, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(disabled ? ModernTheme.border : ModernTheme.primary, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("guide-action-\(title)")
+        .disabled(disabled)
+        .accessibilityIdentifier("guide-action-\(identifier)")
     }
 }

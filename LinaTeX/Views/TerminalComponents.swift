@@ -12,21 +12,23 @@ struct TerminalPanel: View {
     @ScaledMetric(relativeTo: .body) private var codeSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var panelHeight: CGFloat = 156
 
-    private let shellBackground = Color(hex: 0x10191D)
-    private let toolbarBackground = Color(hex: 0x1B282D)
-    private let shellBorder = Color(hex: 0x31434A)
-    private let shellText = Color(hex: 0xE6F0EF)
-    private let mutedText = Color(hex: 0xA8BAB8)
-    private let promptColor = Color(hex: 0x86E4B3)
+    // An actual typed simulation uses a dark terminal. A multiple-choice
+    // operation is a light reference sheet, not a pretend terminal session.
+    private var shellBackground: Color { isTypedInput ? Color(hex: 0x10191D) : ModernTheme.bgCard }
+    private var toolbarBackground: Color { isTypedInput ? Color(hex: 0x1B282D) : ModernTheme.bgSubtle }
+    private var shellBorder: Color { isTypedInput ? Color(hex: 0x31434A) : ModernTheme.border }
+    private var shellText: Color { isTypedInput ? Color(hex: 0xE6F0EF) : ModernTheme.textPrimary }
+    private var mutedText: Color { isTypedInput ? Color(hex: 0xA8BAB8) : ModernTheme.textSecondary }
+    private var promptColor: Color { isTypedInput ? Color(hex: 0x86E4B3) : ModernTheme.primary }
 
     private var status: (title: String, icon: String, color: Color) {
         switch state {
         case .waiting:
-            return ("入力待ち", "circle.dashed", mutedText)
+            return (isTypedInput ? "入力待ち" : "選択待ち", "circle.dashed", mutedText)
         case .correct:
-            return ("実行成功", "checkmark.circle.fill", promptColor)
+            return (isTypedInput ? "模擬実行成功" : "選択が適切", "checkmark.circle.fill", promptColor)
         case .wrong:
-            return ("再挑戦", "exclamationmark.circle.fill", Color(hex: 0xFFC38A))
+            return ("再挑戦", "exclamationmark.circle.fill", isTypedInput ? Color(hex: 0xFFC38A) : ModernTheme.warning)
         case .completed:
             return ("完了", "checkmark.circle.fill", promptColor)
         }
@@ -44,7 +46,7 @@ struct TerminalPanel: View {
 
                 if !output.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("実行結果")
+                        Text(isTypedInput ? "模擬実行結果" : "確認結果・固定例")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(mutedText)
                             .accessibilityHidden(true)
@@ -53,12 +55,12 @@ struct TerminalPanel: View {
                             // Keep the exact output available as a single
                             // accessible value; visual grouping adds no data.
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("実行結果")
+                            .accessibilityLabel(isTypedInput ? "模擬実行結果" : "確認結果・固定例。入力や実行は行っていません")
                             .accessibilityValue(output)
                             .accessibilityIdentifier("practice-result")
                     }
                 } else {
-                    Text("ここにコマンドの実行結果が表示されます。")
+                    Text(isTypedInput ? "ここに模擬実行結果が表示されます。" : "操作を選んだ後、教材の固定例を表示します。実行は行いません。")
                         .font(.footnote)
                         .foregroundStyle(mutedText)
                 }
@@ -71,7 +73,7 @@ struct TerminalPanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(shellBorder, lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Linux演習端末。端末を模擬した学習環境です")
+        .accessibilityLabel(isTypedInput ? "Linux模擬演習端末" : "操作の固定例。コマンドは実行していません")
     }
 
     private var resultTranscript: some View {
@@ -125,10 +127,10 @@ struct TerminalPanel: View {
 
     private var terminalTitle: some View {
         HStack(spacing: 8) {
-            Label("演習端末", systemImage: "terminal")
+            Label(isTypedInput ? "演習端末" : "操作例", systemImage: isTypedInput ? "terminal" : "doc.text")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(shellText)
-            Text("模擬")
+            Text(isTypedInput ? "模擬" : "未実行")
                 .font(.caption2.monospaced().weight(.medium))
                 .foregroundStyle(promptColor)
                 .padding(.vertical, 3)
@@ -149,7 +151,7 @@ struct TerminalPanel: View {
 
     private var commandLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("$")
+            Text(isTypedInput ? "$" : "例")
                 .font(.system(size: codeSize, weight: .semibold, design: .monospaced))
                 .foregroundStyle(promptColor)
                 .accessibilityHidden(true)
@@ -166,7 +168,7 @@ struct TerminalPanel: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("実行したコマンド")
+                    .accessibilityLabel(isTypedInput ? "模擬実行したコマンド" : "選択した操作の例")
                     .accessibilityValue(input)
             } else {
                 ScrollView(.horizontal) {
@@ -185,7 +187,7 @@ struct TerminalPanel: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
+        .background(isTypedInput ? Color.black.opacity(0.18) : ModernTheme.bgSubtle, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

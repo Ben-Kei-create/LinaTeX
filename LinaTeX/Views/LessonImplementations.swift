@@ -32,6 +32,14 @@ struct ScenarioLessonViewImpl: View {
         defaultArgument(for: currentStep.answer, visibleChoices: argumentChoices)
     }
 
+    private var stepTeaching: TeachingWorkedExample? {
+        if let practice = currentStep.typedPractice {
+            return TeachingCurriculum.practiceWorkedExample(for: practice)
+        }
+        let key = currentStep.answer.split(separator: " ").first.map(String.init) ?? ""
+        return TeachingCurriculum.workedExample(for: key)
+    }
+
     private var terminalInput: String {
         if currentStep.typedPractice != nil { return vm.userInput }
         return terminalCommandLine(
@@ -43,42 +51,94 @@ struct ScenarioLessonViewImpl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ProblemInstructionCard(
-                title: "状況",
-                icon: "flag.fill",
-                color: course.level.modernColor,
-                badge: "STEP \(currentStepIndex + 1) / \(scenario.steps.count)"
-            ) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(scenario.setup)
-                        .font(ModernFont.bodyMedium)
-                        .foregroundColor(ModernTheme.textPrimary)
-                        .lineSpacing(5)
-
-                    Divider()
-
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "target")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(ModernTheme.success)
-                            .padding(.top, 2)
-                        Text(scenario.goal)
-                            .font(ModernFont.bodySmall)
-                            .foregroundColor(ModernTheme.textSecondary)
-                            .lineSpacing(4)
+            // Case work has a persistent goal and a step-specific task.
+            // Do not make every step repeat a large identical situation card.
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("実務ケース").font(.headline)
+                        Spacer(minLength: 4)
+                        Text("手順 \(currentStepIndex + 1) / \(scenario.steps.count)")
+                            .font(.subheadline.monospacedDigit().weight(.semibold))
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("実務ケース").font(.headline)
+                        Text("手順 \(currentStepIndex + 1) / \(scenario.steps.count)")
+                            .font(.subheadline.monospacedDigit().weight(.semibold))
                     }
                 }
-            }
+                .foregroundColor(ModernTheme.primary)
+                ProgressView(value: Double(currentStepIndex), total: Double(max(1, scenario.steps.count)))
+                    .tint(ModernTheme.primary)
+                    .accessibilityLabel("シナリオの手順進捗")
 
-            ProblemInstructionCard(
-                title: "問題",
-                icon: "questionmark.circle.fill",
-                color: ModernTheme.secondary
-            ) {
-                Text(currentStep.prompt)
-                    .font(ModernFont.bodyLarge)
+                if currentStepIndex == 0 {
+                    Text(scenario.setup)
+                        .font(.body)
+                        .foregroundColor(ModernTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    DisclosureGroup("案件の状況を再確認") {
+                        Text(scenario.setup)
+                            .font(.body)
+                            .foregroundColor(ModernTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 6)
+                    }
+                    .tint(ModernTheme.primary)
+                }
+
+                Label("案件の目的", systemImage: "target")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(ModernTheme.primary)
+                Text(scenario.goal)
+                    .font(.body)
                     .foregroundColor(ModernTheme.textPrimary)
-                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
+                Divider().overlay(ModernTheme.borderLight)
+                if let example = stepTeaching {
+                    // On a later step, teach the new prerequisite again instead
+                    // of assuming the single scenario overview covered it.
+                    // The example is illustrative, not the graded fixture.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("この手順で必要な知識", systemImage: "book.closed")
+                            .font(.headline)
+                            .foregroundColor(ModernTheme.primary)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(example.explanation)
+                            .font(.body)
+                            .foregroundColor(ModernTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("scenario-step-teaching")
+                        DisclosureGroup("別の例で確かめる") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(example.before)
+                                Text(verbatim: example.command)
+                                    .font(.system(.body, design: .monospaced))
+                                    .foregroundColor(ModernTheme.terminalMint)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                                    .background(ModernTheme.terminalInk, in: RoundedRectangle(cornerRadius: 8))
+                                Text(example.after)
+                                    .font(.system(.body, design: .monospaced))
+                                Text(example.interpretation)
+                                if let caution = example.caution { Text(caution) }
+                            }
+                            .font(.body)
+                            .foregroundColor(ModernTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 6)
+                        }
+                    }
+                    .id("scenario-teaching-\(currentStepIndex)")
+                }
+                Text("この手順の依頼")
+                    .font(.headline)
+                    .foregroundColor(ModernTheme.textPrimary)
+                Text(currentStep.prompt)
+                    .font(.title3.weight(.semibold))
+                    .foregroundColor(ModernTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             TerminalPanel(
@@ -142,6 +202,10 @@ struct ScenarioLessonViewImpl: View {
                 }
                 .id(currentStepIndex)
             } else {
+                Text("目的に合う操作を選びます。結果は教材の固定例であり、実際にコマンドを入力・実行する演習ではありません。")
+                    .font(.subheadline)
+                    .foregroundColor(ModernTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 CommandChoiceSection(
                     title: "選択肢",
                     options: currentStep.options,
@@ -211,7 +275,7 @@ struct ScenarioLessonViewImpl: View {
                     .transition(.scale.combined(with: .opacity))
                 } else {
                     PrimaryActionButton(
-                        title: vm.isExecuting ? "実行中..." : "実行",
+                        title: currentStep.typedPractice != nil ? (vm.isExecuting ? "模擬実行中..." : "模擬実行") : "選択を確認",
                         icon: vm.isExecuting ? "hourglass" : "play.fill",
                         style: .primary,
                         color: course.level.modernColor,
@@ -551,16 +615,24 @@ struct QuizLessonViewImpl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ProblemInstructionCard(
-                title: "問題",
-                icon: "questionmark.circle.fill",
-                color: course.level.modernColor,
-                badge: "Q\(currentQuestionIndex + 1) / \(displayedQuestionCount)"
-            ) {
+            // A check is not a simulated terminal or a case-study card.
+            VStack(alignment: .leading, spacing: 12) {
+                Text("理解度チェック")
+                    .font(.headline)
+                    .foregroundColor(ModernTheme.primary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("問題 \(currentQuestionIndex + 1) / \(displayedQuestionCount)")
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundColor(ModernTheme.textSecondary)
+                ProgressView(value: Double(currentQuestionIndex), total: Double(max(1, displayedQuestionCount)))
+                    .tint(ModernTheme.primary)
+                    .accessibilityLabel("理解度チェックの進捗")
+                Divider().overlay(ModernTheme.borderLight)
                 Text(currentQuestion.question)
-                    .font(ModernFont.bodyLarge)
+                    .font(.title3.weight(.semibold))
                     .foregroundColor(ModernTheme.textPrimary)
                     .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -631,7 +703,7 @@ struct QuizLessonViewImpl: View {
                     .opacity(isAdvancing ? 0.48 : 1)
                 }
             }
-            .frame(height: isAnswered ? 50 : 0)
+            // Primary actions grow naturally at large text sizes.
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, 20)

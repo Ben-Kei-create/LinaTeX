@@ -509,6 +509,19 @@ class AppViewModel: ObservableObject {
 
     // MARK: - Next Uncompleted Lesson (for Continue card on Home)
 
+    /// A first-use alternative, not a change to the curriculum sequence or
+    /// the continuing learner's recommended lesson.
+    func firstPracticalLesson() -> (lesson: Lesson, course: Course)? {
+        guard completedLessons.isEmpty, legacyCompletionCount == 0, totalXP == 0 else { return nil }
+        let targetID = Lesson.stableID(for: "pwd - 現在位置クエスト")
+        for course in courses {
+            if let lesson = course.chapters.flatMap(\.lessons).first(where: { $0.id == targetID }) {
+                return (lesson, course)
+            }
+        }
+        return nil
+    }
+
     func nextUncompletedLesson() -> (lesson: Lesson, course: Course)? {
         for course in courses {
             for chapter in course.chapters {

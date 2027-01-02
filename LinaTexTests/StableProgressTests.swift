@@ -150,3 +150,26 @@ final class StableProgressTests: XCTestCase {
     }
 
 }
+
+extension StableProgressTests {
+    /// Quizzes must have actual teaching material rather than a generic
+    /// "think about the command" instruction before assessment.
+    @MainActor
+    func testEveryQuizHasIndependentStudyBriefing() {
+        let lessons = comprehensiveAllCourses.flatMap(\.chapters).flatMap(\.lessons)
+        let quizzes = lessons.filter { if case .quiz = $0.content { return true }; return false }
+        XCTAssertEqual(quizzes.count, 14)
+        let materials = quizzes.compactMap { QuizFoundation.material(for: $0) }
+        XCTAssertEqual(materials.count, quizzes.count)
+        XCTAssertEqual(Set(materials).count, quizzes.count)
+        for lesson in quizzes {
+            let material = QuizFoundation.material(for: lesson) ?? ""
+            XCTAssertGreaterThan(material.count, 150, lesson.title)
+            XCTAssertTrue(material.contains("例：") || material.contains("例示"), lesson.title)
+            XCTAssertTrue(material.contains("\n\n"), lesson.title)
+        }
+        for lesson in lessons where !quizzes.contains(lesson) {
+            XCTAssertNil(QuizFoundation.material(for: lesson), lesson.title)
+        }
+    }
+}

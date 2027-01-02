@@ -122,13 +122,13 @@ let basicsCourseLessons: [Lesson] = [
             sections: [
                 ConceptSection(
                     heading: "rm コマンドの役割",
-                    body: "rm（Remove）は、ファイルを削除するコマンドです。\n\n⚠️ 非常に強力なコマンドです。削除したファイルはゴミ箱に行かず、完全に消えます。そのため、削除前に必ず確認することが重要です。実務では -i オプション（確認を求める）をよく使用します。",
-                    codeSample: "rm old_file.txt\n# ファイルは完全に削除される\nrm -i file.txt\n# 確認を求めてから削除",
+                    body: "rm（Remove）は、ファイルを削除するコマンドです。\n\n⚠️ 非常に強力なコマンドです。通常のゴミ箱を経由せず、名前への参照が取り除かれます。他のハードリンクや開いているプロセスがあれば内容は残る場合があります。そのため、削除前に必ず確認することが重要です。実務では -i オプション（確認を求める）をよく使用します。",
+                    codeSample: "ls old_file.txt\nrm -i old_file.txt\n# 模擬例：削除前に対象を表示し、本人の確認を求める",
                     tip: "削除する前に ls で対象ファイルを確認する習慣をつけましょう"
                 ),
                 ConceptSection(
                     heading: "rm の注意点と使い分け",
-                    body: "• rm ファイル: ファイル削除（復旧不可）\n• rm -i ファイル: 確認してから削除\n• rm -r ディレクトリ: ディレクトリ全体を削除\n• rm -f: 強制削除（確認なし）- 危険！\n\n一度削除するとバックアップがない限り復旧できません。重要なファイルは必ず cp でバックアップしてから削除しましょう。",
+                    body: "• rm ファイル: 名前への参照を削除（通常の復元は保証されない）\n• rm -i ファイル: 確認してから削除\n• rm -r ディレクトリ: ディレクトリ全体を削除\n• rm -f: 強制削除（確認なし）- 危険！\n\n削除後の通常操作での復元は保証されません。重要データは別媒体・復元可能性・保持方針を確認して、必要な許可を得てから操作します。",
                     codeSample: nil,
                     tip: nil
                 )
@@ -140,17 +140,17 @@ let basicsCourseLessons: [Lesson] = [
         emoji: "🎯",
         estimatedMinutes: 6,
         content: .quest(QuestLesson(
-            scenario: "古いログファイルが溜まっているので、不要な old_run.log を削除する必要があります。",
-            prompt: "old_run.log ファイルを削除するコマンドは？",
+            scenario: "研修用の模擬フォルダで old_run.log 一件だけが不要と確認済みです。必要な他のログは残します。実ファイルには触れません。",
+            prompt: "確認済みの old_run.log 一件だけを削除する完全なコマンドを選んでください。",
             hint: "rm old_run.log で削除できます。実務では rm -i で確認しながら削除することをお勧めします。",
-            answer: "rm",
+            answer: "rm old_run.log",
             options: [
-                CommandOption(label: "rm", command: "rm", icon: "trash"),
-                CommandOption(label: "mv", command: "mv", icon: "arrow.right"),
-                CommandOption(label: "rmdir", command: "rmdir", icon: "trash.fill"),
+                CommandOption(label: "rm old_run.log", command: "rm old_run.log", icon: "trash"),
+                CommandOption(label: "mv old_run.log archive/", command: "mv old_run.log archive/", icon: "arrow.right"),
+                CommandOption(label: "rmdir old_run.log", command: "rmdir old_run.log", icon: "trash.fill"),
             ],
-            simulatedOutput: "user@linux:~/project$ rm old_run.log\nuser@linux:~/project$",
-            successMessage: "✅ ファイルが削除されました（復旧不可）"
+            simulatedOutput: "[模擬] $ rm old_run.log\n$ ls\nkeep.log  README.md",
+            successMessage: "確認済みの不要ログだけを模擬環境で削除しました"
         ))
     ),
     // Combined scenario lesson
@@ -222,37 +222,37 @@ let basicsCourseLessons: [Lesson] = [
                     explanation: "mv はデフォルトで確認なく上書きします。既存ファイルを誤って消す事故を防ぐには mv -i（interactive）オプションを使います。-i を付けると上書き前に確認を求めます。cp も同様です。"
                 ),
                 QuizQuestion(
-                    question: "rm -rf / を実行しようとしたところ「Operation not permitted」となった。この保護機能の名前は？",
+                    question: "GNU rm のルート保護が有効な環境でも、利用者の重要な別フォルダが再帰削除の対象になる可能性はあるか？",
                     choices: [
-                        "--preserve-root（ルートディレクトリへの再帰削除を防ぐデフォルト保護）",
-                        "SELinux のポリシー",
-                        "ファイルのイミュータブルフラグ",
-                        "sudo が必要なため"
+                        "ある。ルート保護だけでは別の重要なパスを守れないため、対象・許可・保全を確認する",
+                        "ない。すべての重要フォルダが自動的に保護される",
+                        "ない。重要ファイルは常にゴミ箱へ移動する",
+                        "ない。管理者なら削除の危険がなくなる"
                     ],
                     correctIndex: 0,
-                    explanation: "GNU coreutils の rm にはデフォルトで --preserve-root オプションが有効で、/ を rm -r の対象にすることを防ぎます。--no-preserve-root で無効にできますが、実行すると取り返しがつかないため絶対に行わないでください。"
+                    explanation: "GNU rm は既定でルートディレクトリそのものへの再帰削除を拒む保護がありますが、任意の重要なディレクトリの誤削除を防ぐ仕組みではありません。実行せず、対象・許可・バックアップ・復元可能性を先に確認します。"
                 ),
                 QuizQuestion(
                     question: "cp コマンドでファイルのタイムスタンプ・権限・オーナー情報も含めてコピーするオプションは？",
                     choices: [
                         "cp -p（preserve: 属性を保持）",
-                        "cp -a（archive、-p -r -d の組み合わせ）",
-                        "どちらも正しい（-p は単体属性保持、-a はより完全なバックアップ用）",
+                        "cp -a（archive、再帰・リンク・属性保持を試みる）",
+                        "どちらも属性保持を試みる（-a はさらに再帰・リンク等も対象）",
                         "cp -x"
                     ],
                     correctIndex: 2,
-                    explanation: "cp -p はタイムスタンプ・モード・オーナーを保持します。cp -a はさらにシンボリックリンクも保持する「アーカイブモード」で、バックアップ目的では -a が完全です。両方正しいですが目的によって使い分けます。"
+                    explanation: "cp -p はモード・所有者・時刻の保持を試みます。GNU cp -a は -dR --preserve=all 相当のアーカイブモードです。権限やファイルシステム差で保持できない属性もあります。コピーだけで完全なバックアップを保証しません。"
                 ),
                 QuizQuestion(
                     question: "rm でファイルを削除した後、同じ容量のファイルで回復を試みたが失敗した。なぜか？",
                     choices: [
-                        "rm は inode とデータブロックへの参照を削除するため、データは残っていても通常手段では復旧不可",
+                        "rm は名前とinodeの対応を取り除く。復元可能性は残るリンク・使用中のファイル・ストレージ等に依存する",
                         "rm はファイルを暗号化して削除するため",
                         "削除後は即座にディスクから消去されるため",
                         "ゴミ箱に移動されるが容量が足りないため"
                     ],
                     correctIndex: 0,
-                    explanation: "rm はディレクトリエントリ（ファイル名→inode のマッピング）と inode を削除しますが、データブロック自体は即座には消えません。ただし他のファイルで上書きされる前なら forensics ツール（testdisk, extundelete）で復旧できる場合があります。重要ファイルはバックアップが必須です。"
+                    explanation: "rm はディレクトリエントリ（ファイル名→inodeの対応）を取り除きます。最後のハードリンクと開いている参照がなくなると領域が解放されますが、ストレージ・暗号化・TRIM等で状態は異なります。同容量の別ファイルを作っても元データが戻るとは限りません。重要ファイルは復元可能なバックアップから戻します。"
                 ),
             ]
         ))
@@ -294,7 +294,7 @@ let basicsCourse = Course(
                             ),
                             ConceptSection(
                                 heading: "GNU とフリーソフトウェア",
-                                body: "GNU プロジェクト（Richard Stallman 主導）は、ls・cp・grep などの基本コマンドを自由に使えるよう開発しました。これらを「GNU ツール」と呼びます。\n\nLinux カーネル + GNU ツール = 「GNU/Linux」が本来の正式名称です。\n\nGPL ライセンス（GNU General Public License）により、ソースコードの公開と改変の自由が保証されます。これが「オープンソース」の核心で、商用製品にも組み込みが可能なため、世界のサーバーの約 96% が Linux を採用しています。",
+                                body: "GNU プロジェクト（Richard Stallman 主導）は、ls・cp・grep などの基本コマンドを自由に使えるよう開発しました。これらを「GNU ツール」と呼びます。\n\nGNU ツールと Linux カーネルを組み合わせた環境を GNU/Linux と呼ぶこともあります。すべての Linux 環境が GNU ツールに依存するわけではありません。\n\nGPL ライセンス（GNU General Public License）は利用・改変・再配布の自由を定め、対象コードの配布時には対応するソースの提供などの条件を課します。これが「オープンソース」の核心で、商用製品にも組み込みが可能なため、Linux は多くのサーバーや組み込み機器などで利用されています。",
                                 codeSample: nil,
                                 tip: "Android も Linux カーネルの上で動いています"
                             )
@@ -312,18 +312,18 @@ let basicsCourse = Course(
                             ConceptSection(
                                 heading: "ターミナルとシェルの違い",
                                 body: "混同されがちですが、役割が異なります。\n\n• ターミナル（端末エミュレータ）: 文字の入出力を行うウィンドウプログラム。画面に文字を表示するだけで、コマンドを解釈する能力はない。\n• シェル: コマンドを解釈し、カーネルへ命令を渡すプログラム。bash、sh、zsh などが「シェル」。\n\n「ターミナルを開く」→ ターミナルが bash などのシェルを起動→ ユーザーのコマンドをシェルが解釈 → カーネルへ渡す、という流れです。",
-                                codeSample: "echo $SHELL\n# 現在使用しているシェルのパスを確認\n# 例: /bin/bash",
+                                codeSample: "printf '%s\\n' \"$SHELL\"\n# 通常はログインシェルの設定値。現在実行中のシェルとは限らない\nps -p $$ -o comm=\n# 現在のシェルプロセスの名前を確認する一例",
                                 tip: nil
                             ),
                             ConceptSection(
                                 heading: "主要なシェルの種類",
-                                body: "• sh（Bourne Shell）: 最も古い標準シェル。POSIX 標準に準拠。Ubuntu では /bin/sh → dash へのシンボリックリンク。\n• bash（Bourne Again Shell）: sh の機能拡張版。Linux のデフォルトで最も広く使われる。\n• zsh（Z Shell）: bash 互換 + 高機能補完・プロンプトカスタマイズ。macOS のデフォルト。\n• ksh（Korn Shell）: 商用 Unix での採用が多い。POSIX 準拠。\n• dash: Ubuntu の /bin/sh 実態。bash より高速で軽量。POSIX 準拠。\n\n「bash スクリプト」と「sh スクリプト」の互換性：sh 向けに書いたスクリプトは bash でも動く（sh は bash のサブセット）。逆は保証されない。",
+                                body: "• sh（Bourne Shell）: 最も古い標準シェル。POSIX 標準に準拠。Ubuntu では /bin/sh → dash へのシンボリックリンク。\n• bash（Bourne Again Shell）: sh の機能拡張版。Linux のデフォルトで最も広く使われる。\n• zsh（Z Shell）: bash 互換 + 高機能補完・プロンプトカスタマイズ。macOS のデフォルト。\n• ksh（Korn Shell）: 商用 Unix での採用が多い。POSIX 準拠。\n• dash: Ubuntu の /bin/sh 実態。bash より高速で軽量。POSIX 準拠。\n\n「bash スクリプト」と「sh スクリプト」の互換性：POSIX sh の範囲で書けば通常 Bash でも動作しますが、Bash独自構文や環境依存の外部コマンドには互換性の保証がありません。",
                                 codeSample: "#!/bin/bash   # bash で実行（bash 拡張機能が使える）\n#!/bin/sh      # POSIX sh で実行（最大の移植性）",
                                 tip: "本番環境用の汎用スクリプトは #!/bin/sh を使うと、異なるディストリビューションでも動作します"
                             ),
                             ConceptSection(
                                 heading: "コマンドが実行される仕組み（PATH）",
-                                body: "ターミナルで「ls」と入力したとき、シェルはどうやって ls プログラムを見つけるのか？\n\n1. まずシェルの「組み込みコマンド（built-in）」を確認（cd, echo, type など）\n2. なければ環境変数 PATH を左から順に検索\n3. PATH に含まれるディレクトリでコマンドファイルを発見 → 実行\n\nPATH は「:/」区切りのディレクトリリスト。通常 /usr/bin:/bin:/usr/local/bin など。\n\n「command not found」エラーは「PATH 上にコマンドが存在しない」を意味します。",
+                                body: "ターミナルで「ls」と入力したとき、シェルはどうやって ls プログラムを見つけるのか？\n\n1. シェルはまず構文、エイリアス、シェル関数、組み込みコマンドなどを解決（動作順はシェルによる）\n2. 外部コマンドは PATH の順序やコマンド検索キャッシュを参照\n3. PATH に含まれるディレクトリでコマンドファイルを発見 → 実行\n\nPATH はコロン（:）区切りのディレクトリリスト。通常 /usr/bin:/bin:/usr/local/bin など。\n\n「command not found」エラーは「PATH 上にコマンドが存在しない」を意味します。",
                                 codeSample: "echo $PATH\n# /usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\ntype ls\n# ls is hashed (/bin/ls)  ← 外部コマンド\ntype cd\n# cd is a shell builtin  ← 組み込みコマンド",
                                 tip: nil
                             )
@@ -340,14 +340,14 @@ let basicsCourse = Course(
                         sections: [
                             ConceptSection(
                                 heading: "FHS（Filesystem Hierarchy Standard）",
-                                body: "Linux のディレクトリ構造は FHS という標準で定義されており、どのディストリビューションでも共通の場所にファイルが存在します。\n\n主要なディレクトリ：\n• / （ルート）: 全ての起点\n• /bin: 基本コマンド（ls, cp, mv など）→ 多くの環境で /usr/bin へのリンク\n• /sbin: システム管理コマンド（fdisk, ifconfig など）\n• /etc: 設定ファイル（nginx.conf, sshd_config など）\n• /var: 変動するデータ（ログ /var/log, キャッシュ /var/cache など）\n• /home: ユーザーのホームディレクトリ（/home/user）\n• /root: root ユーザーのホームディレクトリ\n• /tmp: 一時ファイル（再起動で消える）\n• /usr: ユーザー向けプログラム（/usr/bin, /usr/lib, /usr/share）\n• /proc: プロセス情報（仮想ファイルシステム）\n• /dev: デバイスファイル",
+                                body: "Linux のディレクトリ構造は FHS という標準で定義されており、標準は配置の目安ですが、実際の場所はディストリビューション・設定・コンテナなどで異なります。\n\n主要なディレクトリ：\n• / （ルート）: 全ての起点\n• /bin: 基本コマンド（ls, cp, mv など）→ 多くの環境で /usr/bin へのリンク\n• /sbin: システム管理コマンド（fdisk, ifconfig など）\n• /etc: 設定ファイル（nginx.conf, sshd_config など）\n• /var: 変動するデータ（ログ /var/log, キャッシュ /var/cache など）\n• /home: ユーザーのホームディレクトリ（/home/user）\n• /root: root ユーザーのホームディレクトリ\n• /tmp: 一時ファイル（削除の時期は環境の方針による）\n• /usr: ユーザー向けプログラム（/usr/bin, /usr/lib, /usr/share）\n• /proc: プロセス情報（仮想ファイルシステム）\n• /dev: デバイスファイル",
                                 codeSample: "ls /etc | head -10\n# 設定ファイルを確認\ntail -20 /var/log/syslog\n# システムログを確認",
                                 tip: "/proc/cpuinfo や /proc/meminfo のように、カーネル情報がファイルとして見える「全てはファイル」という Unix 哲学が Linux にも受け継がれています"
                             ),
                             ConceptSection(
                                 heading: "プロンプトを正確に読む",
-                                body: "プロンプトの形式: ユーザー名@ホスト名:カレントディレクトリ 記号\n\n例: admin@web01:/etc/nginx$\n• admin: ログインユーザー名\n• web01: マシン名（ホスト名）\n• /etc/nginx: 現在いるディレクトリ（絶対パス）\n• $: 一般ユーザー（root なら # になる）\n\n⚠️ # が表示されているとき root 権限があります。誤操作が即システム破壊になり得るため注意が必要です。",
-                                codeSample: "user@server:~$      # 一般ユーザー、ホームディレクトリ\nroot@server:/var#   # root ユーザー、/var にいる",
+                                body: "プロンプトの形式: ユーザー名@ホスト名:カレントディレクトリ 記号\n\n例: admin@web01:/etc/nginx$\n• admin: ログインユーザー名\n• web01: マシン名（ホスト名）\n• /etc/nginx: 現在いるディレクトリ（絶対パス）\n• $: 一般ユーザーの表示に多い（root は # が多い）\n\n⚠️ プロンプトは自由に変更できます。現在の有効UIDは id -u で確認し、0なら root です。表示だけで権限を断定しないでください。",
+                                codeSample: "user@server:~$      # 一般ユーザー、ホームディレクトリ\nroot@server:/var#   # 典型的な表示例。実際の権限は id -u、現在地は pwd で確認",
                                 tip: nil
                             )
                         ]
@@ -368,13 +368,13 @@ let basicsCourse = Course(
                                     "判断できない",
                                     "持っている（/etc ディレクトリにいるから）"
                                 ],
-                                correctIndex: 0,
-                                explanation: "プロンプト末尾の $ は一般ユーザーを示します。root なら # になります。ユーザー名が admin であっても、root グループに所属するかどうかはプロンプトだけでは判断できませんが、# でないため現在の有効 UID は 0（root）ではありません。"
+                                correctIndex: 2,
+                                explanation: "プロンプトは設定で変更でき、$ や # だけでは現在の有効UIDを証明できません。id -u で有効UIDが0かを確認します。sudo の許可範囲も別の情報です。"
                             ),
                             QuizQuestion(
                                 question: "#!/bin/sh で始まるスクリプトを bash で実行したとき、動作は？",
                                 choices: [
-                                    "通常は動く（sh は bash のサブセットで bash は sh 互換）",
+                                    "POSIX sh の範囲で書かれていれば通常動く（bash が内容を解釈する）",
                                     "必ず動かない（シェルが違うため）",
                                     "bash は sh スクリプトを読めない",
                                     "#!/bin/sh は bash を指定するシェバング"
@@ -563,7 +563,7 @@ let basicsCourse = Course(
                                     "書き込み権限のビット値"
                                 ],
                                 correctIndex: 0,
-                                explanation: "ls -l の3列目はハードリンク数です。同じ inode（ファイルの実体）を指すファイル名が何個あるかを示します。通常のファイルは 1 ですが、ハードリンクを作ると増えます。ディレクトリの場合はサブディレクトリ数 + 2（. と ..）になります。"
+                                explanation: "ls -l では権限文字列に続く第2フィールドがハードリンク数です。通常ファイルでは同じinodeへの名前の数を表します。ディレクトリの数え方はファイルシステムによって異なります。"
                             ),
                             QuizQuestion(
                                 question: "現在 /var/www/html/project にいる。\ncd ../../ を実行後、pwd が返す値は？",
@@ -731,13 +731,13 @@ let standardCourse = Course(
                             QuizQuestion(
                                 question: "cat app.log | grep CRITICAL | wc -l を実行したら「0」と表示された。正確に何を意味するか？",
                                 choices: [
-                                    "app.log 内に「CRITICAL」という文字列を含む行が0行だった",
+                                    "wc に渡った改行が0個だった。一致なし・読み取りエラーなどの区別は別途確認が必要",
                                     "app.log が空ファイルだった",
                                     "grep が実行に失敗した",
                                     "wc -l は0を表示しない（最低1）"
                                 ],
                                 correctIndex: 0,
-                                explanation: "wc -l は標準入力の行数を表示します。grep に一致する行が0件なら、wc -l への入力も0行なので「0」と表示されます。CRITICAL ログが一件もないということで、これは正常な状態です。"
+                                explanation: "wc -l は標準入力の改行を数えます。grep に一致する行がなければ通常0です。しかし読み取りエラーや条件の間違いでも0になり得ます。grepの終了状態や対象ログの読み取り・期間を確認し、0だけでサービス正常とは断定しません。"
                             ),
                             QuizQuestion(
                                 question: "grep -l 'pattern' /var/log/*.log の出力は何か？",
@@ -850,8 +850,8 @@ let standardCourse = Course(
                             ConceptSection(
                                 heading: "chmod コマンドの役割",
                                 body: "chmod（Change Mode）は、ファイルやディレクトリのアクセス権限を変更するコマンドです。\n\nLinux では全てのファイルに「所有者」「グループ」「その他」の3つの対象に対して「読み（r）」「書き（w）」「実行（x）」の3つの権限があります。chmod でこれらを制御します。",
-                                codeSample: "chmod 755 script.sh\n# 出力: -rwxr-xr-x\n# 所有者: 読み書き実行、グループ: 読み実行、他: 読み実行",
-                                tip: "デフォルト（644）はテキストファイル向け。実行ファイルは755を使用します"
+                                codeSample: "chmod 755 script.sh\nls -l script.sh\n# 確認例: -rwxr-xr-x ... script.sh\n# 所有者: 読み書き実行、グループ: 読み実行、他: 読み実行",
+                                tip: "644・755はよくある設定例です。用途・所有者・グループ・umaskに合わせて必要な権限だけを設定します。"
                             ),
                             ConceptSection(
                                 heading: "権限の数値表記（8進数）",
@@ -922,7 +922,7 @@ let standardCourse = Course(
                     content: .quiz(QuizLesson(
                         questions: [
                             QuizQuestion(
-                                question: "umask 022 の場合、新規作成したファイルのデフォルト権限は？",
+                                question: "アプリが通常ファイルの作成時に0666を要求し、追加ACLがない環境で umask 022 の場合、作成されるモードは？",
                                 choices: [
                                     "644（rw-r--r--）",
                                     "755（rwxr-xr-x）",
@@ -930,7 +930,7 @@ let standardCourse = Course(
                                     "022（--------w-w）"
                                 ],
                                 correctIndex: 0,
-                                explanation: "umask は新規ファイル作成時に「引く」ビットマスクです。ファイルのデフォルト最大権限は 666（実行なし）で、そこから umask 022 を引くと 644 になります。ディレクトリの最大権限は 777 で umask 022 を引くと 755。umask はセキュリティの観点で重要な設定です。"
+                                explanation: "umask は新規作成時に要求された権限ビットを取り除くマスクです。0666 & ~0022 = 0644。0777を要求するディレクトリなら0755です。単純な引き算ではなく、実際の要求モードや既定ACLにも依存します。umask はセキュリティの観点で重要な設定です。"
                             ),
                             QuizQuestion(
                                 question: "ls -l の出力が '-rwsr-xr-x' となっているファイルがあった。's' が示すのは？",
@@ -1075,7 +1075,7 @@ let advancedCourse = Course(
                                     "cp はエラーを無視して成功扱いにする"
                                 ],
                                 correctIndex: 0,
-                                explanation: "set -e（errexit）を設定すると、コマンドがゼロ以外の終了コードを返した時点でスクリプト全体が終了します。本番環境のスクリプトでは set -e を入れることがベストプラクティスで、エラーを見落とすリスクを減らします。さらに set -o pipefail と組み合わせると、パイプラインのエラーも補足できます。"
+                                explanation: "この例のような単純なコマンドが非ゼロ終了すると set -e により後続の echo へ進まず終了します。ただし if の条件、&&/|| の一部、パイプライン等には例外があります。Bash では set -o pipefail でパイプラインの終了状態も変わります。重要な操作では明示的に結果を確認します。"
                             ),
                             QuizQuestion(
                                 question: "スクリプト内で $? が 0 以外の値を示していた。何を意味するか？",
@@ -1086,7 +1086,7 @@ let advancedCourse = Course(
                                     "変数が未定義"
                                 ],
                                 correctIndex: 0,
-                                explanation: "$? は直前のコマンドの終了コードを保持する特殊変数です。0 は成功、1以上は失敗（エラーの種類によって値が異なる）。if [ $? -eq 0 ]; then ... の形で条件分岐に使います。ただし $? は次のコマンドを実行すると上書きされるため、必要なら変数に保存します。"
+                                explanation: "$? は直前のコマンドの終了コードを保持する特殊変数です。0は通常成功、非ゼロは失敗や別状態を示し、意味はコマンドごとに異なります（grepの1は一致なし）。if [ $? -eq 0 ]; then ... の形で条件分岐に使います。ただし $? は次のコマンドを実行すると上書きされるため、必要なら変数に保存します。"
                             ),
                             QuizQuestion(
                                 question: "次の2つの変数展開の違いは？\n\nA: echo \"$HOME/backup\"\nB: echo '$HOME/backup'",
@@ -1120,11 +1120,11 @@ let advancedCourse = Course(
                                 heading: "SSH の役割",
                                 body: "SSH（Secure Shell）は、インターネット経由でリモートサーバーに安全に接続して、コマンドを実行するプロトコルです。\n\nネットワーク通信が暗号化されるため、盗聴や改ざんから保護されます。Telnet のような古いプロトコルとは異なり、SSH は本番環境やセキュリティが必要な場面で標準的に使われます。",
                                 codeSample: "ssh user@example.com\n# example.com に user でログイン\nssh -i ~/.ssh/id_rsa user@example.com\n# SSH鍵を使用して接続",
-                                tip: "SSH キー認証を設定すると、パスワード入力が不要になり、自動化スクリプトから安全に接続できます"
+                                tip: "鍵認証でも秘密鍵の管理やパスフレーズ、ホスト鍵検証が必要です。認証方法は環境の方針に従います"
                             ),
                             ConceptSection(
                                 heading: "SSH の接続方法",
-                                body: "• ssh user@host: パスワード認証で接続\n• ssh -i keyfile user@host: SSH鍵で接続\n• ssh -p 2222 user@host: 非標準ポート（22以外）で接続\n• ssh -X user@host: X11 フォワーディング（GUI アプリ実行）\n\nSSH 鍵認証は以下の利点があります：\n• パスワード不要（スクリプト自動化が容易）\n• パスワード盗聴の心配がない\n• ブルートフォース攻撃に強い",
+                                body: "• ssh user@host: 利用者名と接続先を指定（使用する認証方式は設定・サーバーに依存）\n• ssh -i keyfile user@host: SSH鍵で接続\n• ssh -p 2222 user@host: 非標準ポート（22以外）で接続\n• ssh -X user@host: X11 フォワーディング（GUI アプリ実行）\n\nSSH 鍵認証は以下の利点があります：\n• パスワード不要（スクリプト自動化が容易）\n• パスワード盗聴の心配がない\n• ブルートフォース攻撃に強い",
                                 codeSample: nil,
                                 tip: nil
                             )
@@ -1296,7 +1296,7 @@ let expertCourse1 = Course(
                             ConceptSection(
                                 heading: "ユーザー・グループ管理コマンド",
                                 body: "• useradd: ユーザー作成\n• usermod: ユーザー情報修正\n• userdel: ユーザー削除\n• groupadd: グループ作成\n• groupdel: グループ削除\n• id: 現在のユーザーID・グループID確認\n• whoami: 現在のユーザー名確認\n• su: ユーザー切り替え\n• sudo: 管理者権限でコマンド実行",
-                                codeSample: "sudo useradd -m newuser\n# -m: ホームディレクトリを作成\nsudo usermod -aG sudo newuser\n# -a: 既存グループに追加\n# -G: グループを指定",
+                                codeSample: "sudo useradd -m newuser\n# -m: ホームディレクトリを作成\nsudo usermod -aG review newuser\n# -a: 既存グループに追加\n# -G: グループを指定",
                                 tip: nil
                             )
                         ]
@@ -1322,41 +1322,41 @@ let expertCourse1 = Course(
                     emoji: "➕",
                     estimatedMinutes: 15,
                     content: .scenario(ScenarioLesson(
-                        setup: "新しいシステムユーザーを作成します。",
-                        goal: "useradd で段階的にユーザーを管理",
+                        setup: "管理者の許可がある架空の研修端末を想定します。appuser のアカウント、認証手順、review グループ所属を確認します。実アカウント・パスワードは変更しません。",
+                        goal: "アカウント作成・認証手順・必要最小限の共有グループを区別する",
                         steps: [
                             ScenarioStep(
                                 prompt: "新しいユーザー appuser を作成します（ホームディレクトリ付き）",
-                                hint: "sudo useradd -m appuser",
-                                answer: "useradd",
+                                hint: "管理者の模擬シェルで useradd -m appuser",
+                                answer: "useradd -m appuser",
                                 options: [
-                                    CommandOption(label: "useradd", command: "useradd", icon: "person.badge.plus"),
-                                    CommandOption(label: "adduser", command: "adduser", icon: "person.badge.plus"),
-                                    CommandOption(label: "usermod", command: "usermod", icon: "person.fill"),
+                                    CommandOption(label: "useradd -m appuser", command: "useradd -m appuser", icon: "person.badge.plus"),
+                                    CommandOption(label: "id appuser", command: "id appuser", icon: "person.badge.plus"),
+                                    CommandOption(label: "usermod -aG review appuser", command: "usermod -aG review appuser", icon: "person.fill"),
                                 ],
-                                simulatedOutput: "root@linux:~# useradd -m appuser\nroot@linux:~#"
+                                simulatedOutput: "[模擬] $ useradd -m appuser\n$ id appuser\nuid=1003(appuser) gid=1003(appuser) groups=1003(appuser)"
                             ),
                             ScenarioStep(
-                                prompt: "appuser のパスワードを設定します。",
-                                hint: "sudo passwd appuser",
-                                answer: "passwd",
+                                prompt: "管理者が本人への安全な初期認証設定を開始するコマンドを選びます。ここでは実パスワードを入力しません。",
+                                hint: "対話型の passwd と対象利用者を指定します。",
+                                answer: "passwd appuser",
                                 options: [
-                                    CommandOption(label: "passwd", command: "passwd", icon: "lock"),
-                                    CommandOption(label: "usermod", command: "usermod", icon: "person.fill"),
-                                    CommandOption(label: "chpasswd", command: "chpasswd", icon: "key"),
+                                    CommandOption(label: "passwd appuser", command: "passwd appuser", icon: "lock"),
+                                    CommandOption(label: "id appuser", command: "id appuser", icon: "person.fill"),
+                                    CommandOption(label: "whoami", command: "whoami", icon: "key"),
                                 ],
-                                simulatedOutput: "root@linux:~# passwd appuser\nNew password: \nRetype password:"
+                                simulatedOutput: "[模擬] $ passwd appuser\nNew password: [対話入力待ち・実入力なし]"
                             ),
                             ScenarioStep(
-                                prompt: "appuser を sudo グループに追加します。",
-                                hint: "sudo usermod -aG sudo appuser",
-                                answer: "usermod",
+                                prompt: "次に、既存の補助グループを維持したまま、許可済みの review グループに appuser を追加する手順を選びます。管理権限は付与しません。",
+                                hint: "usermod -aG review appuser（既存の所属を保持）",
+                                answer: "usermod -aG review appuser",
                                 options: [
-                                    CommandOption(label: "usermod", command: "usermod", icon: "person.fill"),
-                                    CommandOption(label: "addgroup", command: "addgroup", icon: "person.2.plus"),
-                                    CommandOption(label: "gpasswd", command: "gpasswd", icon: "lock.open"),
+                                    CommandOption(label: "usermod -aG review appuser", command: "usermod -aG review appuser", icon: "person.fill"),
+                                    CommandOption(label: "usermod -G review appuser", command: "usermod -G review appuser", icon: "person.2.plus"),
+                                    CommandOption(label: "groupadd review", command: "groupadd review", icon: "lock.open"),
                                 ],
-                                simulatedOutput: "root@linux:~# usermod -aG sudo appuser"
+                                simulatedOutput: "[模擬] $ usermod -aG review appuser\n$ id appuser\ngroups=1003(appuser),1200(review)"
                             ),
                         ],
                         finaleMessage: "✅ ユーザー管理のマスター！"
@@ -1369,15 +1369,15 @@ let expertCourse1 = Course(
                     content: .quiz(QuizLesson(
                         questions: [
                             QuizQuestion(
-                                question: "usermod -G sudo alice を実行した（-a なし）。何が起きるか？",
+                                question: "usermod -G review alice を実行した（-a なし）。何が起きるか？",
                                 choices: [
-                                    "alice の追加グループが sudo のみに上書きされる（既存の他のグループから外れる）",
-                                    "alice が sudo グループに追加される（既存グループは維持）",
+                                    "alice の補助グループ一覧が review のみに更新される（主グループは変更しない）",
+                                    "alice が review グループに追加される（既存グループは維持）",
                                     "エラーになる",
-                                    "sudo グループが削除される"
+                                    "review グループ自体が削除される"
                                 ],
                                 correctIndex: 0,
-                                explanation: "-G のみではグループリストが上書きされます。alice が以前 developers や docker グループにも属していた場合、-G sudo だけで実行すると sudo 以外のグループから全て外れます。既存グループを保持しつつ追加するには必ず -a と組み合わせて -aG を使います。これは実務でよくある落とし穴です。"
+                                explanation: "-G は補助グループ一覧を設定します。以前の補助グループを維持して review を追加するなら -aG を使います。主グループは別です。管理権限の付与は環境の方針に従い、変更前後に所属を確認します。"
                             ),
                             QuizQuestion(
                                 question: "/etc/passwd の各フィールドの順序と意味は？\n\nalice:x:1001:1001:Alice Smith:/home/alice:/bin/bash",
@@ -1439,7 +1439,7 @@ let expertCourse2 = Course(
                             ConceptSection(
                                 heading: "apt の基本コマンド",
                                 body: "apt update: パッケージリスト更新\napt upgrade: インストール済みパッケージを更新\napt install パッケージ名: パッケージをインストール\napt remove パッケージ名: パッケージを削除\napt search キーワード: パッケージを検索",
-                                codeSample: "apt update && apt upgrade -y",
+                                codeSample: "apt list --upgradable\n# 候補を確認。許可なく更新しない",
                                 tip: nil
                             )
                         ]
@@ -1450,39 +1450,39 @@ let expertCourse2 = Course(
                     emoji: "⚙️",
                     estimatedMinutes: 15,
                     content: .scenario(ScenarioLesson(
-                        setup: "Linux システムを最新に保ち、必要なパッケージをインストールします。",
+                        setup: "許可された架空Debian系研修端末で curl の導入を行う手順を学びます。索引・導入・確認の違いを考えます。実際の変更や通信はありません。",
                         goal: "apt で段階的にパッケージを管理",
                         steps: [
                             ScenarioStep(
                                 prompt: "パッケージリストを最新に更新します。",
-                                hint: "sudo apt update",
-                                answer: "update",
+                                hint: "管理者の模擬シェルで apt update",
+                                answer: "apt update",
                                 options: [
-                                    CommandOption(label: "update", command: "update", icon: "arrow.clockwise"),
-                                    CommandOption(label: "upgrade", command: "upgrade", icon: "arrow.up"),
-                                    CommandOption(label: "install", command: "install", icon: "plus.circle"),
+                                    CommandOption(label: "apt update", command: "apt update", icon: "arrow.clockwise"),
+                                    CommandOption(label: "apt upgrade", command: "apt upgrade", icon: "arrow.up"),
+                                    CommandOption(label: "apt install curl", command: "apt install curl", icon: "plus.circle"),
                                 ],
-                                simulatedOutput: "Reading package lists... Done\nBuilding dependency tree... Done\n0 upgraded, 0 newly installed"
+                                simulatedOutput: "[模擬] $ apt update\nReading package lists... Done\n[索引を更新しました。インストール済みパッケージは変更していません]"
                             ),
                             ScenarioStep(
-                                prompt: "curl コマンドをインストールします（まだインストールされていない場合）",
-                                hint: "sudo apt install curl -y",
-                                answer: "install",
+                                prompt: "curl は未導入。候補の依存関係・導入容量を確認して、承認済みの導入を開始するコマンドを選びます。",
+                                hint: "apt install curl（確認を省略する -y は付けない）",
+                                answer: "apt install curl",
                                 options: [
-                                    CommandOption(label: "install", command: "install", icon: "plus.circle"),
-                                    CommandOption(label: "update", command: "update", icon: "arrow.clockwise"),
-                                    CommandOption(label: "search", command: "search", icon: "magnifyingglass"),
+                                    CommandOption(label: "apt install curl", command: "apt install curl", icon: "plus.circle"),
+                                    CommandOption(label: "apt update", command: "apt update", icon: "arrow.clockwise"),
+                                    CommandOption(label: "apt search curl", command: "apt search curl", icon: "magnifyingglass"),
                                 ],
-                                simulatedOutput: "Reading package lists... Done\nSetting up curl (7.68.0-1) ...\nProcessing triggers"
+                                simulatedOutput: "[模擬] $ apt install curl\n依存関係・必要容量を確認 → 研修条件で承認済み\nSetting up curl ..."
                             ),
                             ScenarioStep(
-                                prompt: "インストール済みパッケージを確認します。",
-                                hint: "apt list --installed | grep curl",
-                                answer: "apt list",
+                                prompt: "curl がインストール済みとして登録されたか、パッケージ名を限定して確認します。",
+                                hint: "apt list --installed curl",
+                                answer: "apt list --installed curl",
                                 options: [
-                                    CommandOption(label: "apt list", command: "apt list", icon: "list.bullet"),
-                                    CommandOption(label: "dpkg", command: "dpkg", icon: "list.dash"),
-                                    CommandOption(label: "which", command: "which", icon: "magnifyingglass"),
+                                    CommandOption(label: "apt list --installed curl", command: "apt list --installed curl", icon: "list.bullet"),
+                                    CommandOption(label: "apt search curl", command: "apt search curl", icon: "list.dash"),
+                                    CommandOption(label: "which curl", command: "which curl", icon: "magnifyingglass"),
                                 ],
                                 simulatedOutput: "curl/focal,now 7.68.0-1ubuntu1.14 amd64 [installed]"
                             ),
@@ -1555,41 +1555,41 @@ let expertCourse2 = Course(
                     emoji: "🔧",
                     estimatedMinutes: 12,
                     content: .scenario(ScenarioLesson(
-                        setup: "Web サーバーなどのサービスをシステムレベルで管理します。",
+                        setup: "架空のsystemd研修環境で nginx の現在状態と自動起動設定を区別します。再起動は検証済み設定・承認済み停止枠がある想定で、実サービスは変更しません。",
                         goal: "systemctl で段階的にサービスを制御",
                         steps: [
                             ScenarioStep(
                                 prompt: "nginx サービスが実行中か確認します。",
-                                hint: "sudo systemctl status nginx",
-                                answer: "status",
+                                hint: "systemctl status nginx",
+                                answer: "systemctl status nginx",
                                 options: [
-                                    CommandOption(label: "status", command: "status", icon: "checkmark.circle"),
-                                    CommandOption(label: "start", command: "start", icon: "play.fill"),
-                                    CommandOption(label: "stop", command: "stop", icon: "stop.fill"),
+                                    CommandOption(label: "systemctl status nginx", command: "systemctl status nginx", icon: "checkmark.circle"),
+                                    CommandOption(label: "systemctl start nginx", command: "systemctl start nginx", icon: "play.fill"),
+                                    CommandOption(label: "systemctl stop nginx", command: "systemctl stop nginx", icon: "stop.fill"),
                                 ],
                                 simulatedOutput: "● nginx.service - A high performance web server\n   Loaded: loaded (/lib/systemd/system/nginx.service)\n   Active: active (running)"
                             ),
                             ScenarioStep(
-                                prompt: "nginx を再起動します。",
-                                hint: "sudo systemctl restart nginx",
-                                answer: "restart",
+                                prompt: "設定確認と停止影響の評価が済み、承認された保守枠に入りました。今回は reload ではなく再起動が必要な変更です。",
+                                hint: "管理者の模擬シェルで systemctl restart nginx",
+                                answer: "systemctl restart nginx",
                                 options: [
-                                    CommandOption(label: "restart", command: "restart", icon: "arrow.clockwise"),
-                                    CommandOption(label: "reload", command: "reload", icon: "goforward"),
-                                    CommandOption(label: "start", command: "start", icon: "play.fill"),
+                                    CommandOption(label: "systemctl restart nginx", command: "systemctl restart nginx", icon: "arrow.clockwise"),
+                                    CommandOption(label: "systemctl reload nginx", command: "systemctl reload nginx", icon: "goforward"),
+                                    CommandOption(label: "systemctl start nginx", command: "systemctl start nginx", icon: "play.fill"),
                                 ],
-                                simulatedOutput: "root@linux:~# systemctl restart nginx"
+                                simulatedOutput: "[模擬] $ systemctl restart nginx\n$ systemctl status nginx\nActive: active (running)\n[HTTP応答も別途確認が必要]"
                             ),
                             ScenarioStep(
                                 prompt: "nginx をシステム起動時に自動開始するよう設定します。",
-                                hint: "sudo systemctl enable nginx",
-                                answer: "enable",
+                                hint: "管理者の模擬シェルで systemctl enable nginx",
+                                answer: "systemctl enable nginx",
                                 options: [
-                                    CommandOption(label: "enable", command: "enable", icon: "checkmark.square"),
-                                    CommandOption(label: "disable", command: "disable", icon: "xmark.square"),
-                                    CommandOption(label: "start", command: "start", icon: "play.fill"),
+                                    CommandOption(label: "systemctl enable nginx", command: "systemctl enable nginx", icon: "checkmark.square"),
+                                    CommandOption(label: "systemctl disable nginx", command: "systemctl disable nginx", icon: "xmark.square"),
+                                    CommandOption(label: "systemctl start nginx", command: "systemctl start nginx", icon: "play.fill"),
                                 ],
-                                simulatedOutput: "Created symlink /etc/systemd/system/multi-user.target.wants/nginx.service"
+                                simulatedOutput: "[模擬] $ systemctl enable nginx\n$ systemctl is-enabled nginx\nenabled"
                             ),
                         ],
                         finaleMessage: "✅ サービス管理のエキスパート！"
@@ -1615,13 +1615,13 @@ let expertCourse2 = Course(
                             QuizQuestion(
                                 question: "nginx の設定ファイルを編集した後、設定を適用するために最も適切なコマンドはどれか？",
                                 choices: [
-                                    "設定検証後 systemctl reload nginx（ダウンタイムなし）、不可能なら systemctl restart",
+                                    "設定検証と承認後、reload対応なら reload。必要なrestartは停止影響を評価して行う",
                                     "systemctl stop nginx && systemctl start nginx",
                                     "systemctl status nginx",
                                     "systemctl daemon-reload"
                                 ],
                                 correctIndex: 0,
-                                explanation: "本番環境では reload が最善です。nginx -t で設定の文法チェックをしてから reload すると安全です。reload は設定ファイルを再読み込みしつつ既存の接続を維持します（グレースフルリロード）。restart は全接続が一時切断されるためダウンタイムが発生します。daemon-reload は systemd のユニットファイル（.service ファイル）を変更したときに必要です。"
+                                explanation: "nginx -t で設定を検証して影響・許可を確認し、reload対応なら再読み込みを行います。グレースフルな動作でも無停止を保証しません。restart は停止枠で行い、処理後は状態・ログ・HTTP応答を確認します。daemon-reload はsystemdのユニット定義を変更した場合です。"
                             ),
                             QuizQuestion(
                                 question: "systemctl status nginx の出力で「Active: failed (Result: exit-code)」と表示された。次に何を確認すべきか？",
@@ -1686,10 +1686,10 @@ let expertCourse3 = Course(
                         scenario: "サーバーのネットワーク設定を確認する必要があります。",
                         prompt: "システムのネットワークインターフェースと IP アドレスを確認するコマンドは？",
                         hint: "ip addr show または ip a",
-                        answer: "ip",
+                        answer: "ip addr show",
                         options: [
-                            CommandOption(label: "ip addr show", command: "ip", icon: "globe"),
-                            CommandOption(label: "ifconfig", command: "ifconfig", icon: "network"),
+                            CommandOption(label: "ip addr show", command: "ip addr show", icon: "globe"),
+                            CommandOption(label: "ip route", command: "ip route", icon: "network"),
                             CommandOption(label: "hostname", command: "hostname", icon: "host.rectangle"),
                         ],
                         simulatedOutput: "1: lo: <LOOPBACK> mtu 65536\n2: eth0: <BROADCAST,MULTICAST,UP> mtu 1500\n    inet 192.168.1.100/24",
@@ -1701,41 +1701,41 @@ let expertCourse3 = Course(
                     emoji: "🔌",
                     estimatedMinutes: 15,
                     content: .scenario(ScenarioLesson(
-                        setup: "リモートサーバーのネットワーク接続を診断します。",
+                        setup: "架空の宛先（文書用IPアドレス）を使い、ICMP・経路・ローカルソケットの違いを調べます。通信は実行しません。",
                         goal: "ping, traceroute, netstat でネットワーク診断",
                         steps: [
                             ScenarioStep(
-                                prompt: "8.8.8.8（Google DNS）への通信を確認します。",
-                                hint: "ping -c 4 8.8.8.8",
-                                answer: "ping",
+                                prompt: "架空の宛先 192.0.2.20 から ICMP 応答が返るか、4回だけ確認する操作を選びます。",
+                                hint: "ping -c 4 192.0.2.20",
+                                answer: "ping -c 4 192.0.2.20",
                                 options: [
-                                    CommandOption(label: "ping", command: "ping", icon: "radio.fill"),
-                                    CommandOption(label: "traceroute", command: "traceroute", icon: "arrow.uturn.right"),
-                                    CommandOption(label: "nc", command: "nc", icon: "network"),
+                                    CommandOption(label: "ping -c 4 192.0.2.20", command: "ping -c 4 192.0.2.20", icon: "radio.fill"),
+                                    CommandOption(label: "traceroute 192.0.2.20", command: "traceroute 192.0.2.20", icon: "arrow.uturn.right"),
+                                    CommandOption(label: "ip route", command: "ip route", icon: "network"),
                                 ],
-                                simulatedOutput: "PING 8.8.8.8 (8.8.8.8) 56(84) bytes\nfrom 8.8.8.8: icmp_seq=1 ttl=119 time=20.5 ms\n4 packets received, 0% packet loss"
+                                simulatedOutput: "[模擬] PING 192.0.2.20\n4 packets transmitted, 4 received, 0% packet loss\n[HTTPの動作は未確認]"
                             ),
                             ScenarioStep(
-                                prompt: "特定のホストへのルート経路を確認します。",
-                                hint: "traceroute example.com",
-                                answer: "traceroute",
+                                prompt: "同じ架空宛先までの応答する経路上のホップを確認します。",
+                                hint: "traceroute 192.0.2.20",
+                                answer: "traceroute 192.0.2.20",
                                 options: [
-                                    CommandOption(label: "traceroute", command: "traceroute", icon: "arrow.uturn.right"),
-                                    CommandOption(label: "ping", command: "ping", icon: "radio.fill"),
-                                    CommandOption(label: "route", command: "route", icon: "arrow.left.arrow.right"),
+                                    CommandOption(label: "traceroute 192.0.2.20", command: "traceroute 192.0.2.20", icon: "arrow.uturn.right"),
+                                    CommandOption(label: "ping -c 4 192.0.2.20", command: "ping -c 4 192.0.2.20", icon: "radio.fill"),
+                                    CommandOption(label: "ip addr show", command: "ip addr show", icon: "arrow.left.arrow.right"),
                                 ],
-                                simulatedOutput: "traceroute to example.com (93.184.216.34)\n 1  gateway.local (192.168.1.1)  1.23 ms\n 2  isp-router (203.0.113.1)  5.45 ms"
+                                simulatedOutput: "[模擬] traceroute to 192.0.2.20\n1 192.0.2.1 1 ms\n2 * * *\n3 192.0.2.20 20 ms"
                             ),
                             ScenarioStep(
-                                prompt: "ネットワークソケットの接続状態を確認します。",
+                                prompt: "ローカルで待ち受けるTCP/UDPソケットを名前解決なしで一覧表示します。今回は netstat の形式を確認します。",
                                 hint: "netstat -tuln",
-                                answer: "netstat",
+                                answer: "netstat -tuln",
                                 options: [
-                                    CommandOption(label: "netstat", command: "netstat", icon: "chart.bar"),
-                                    CommandOption(label: "ss", command: "ss", icon: "square.grid.2x2"),
-                                    CommandOption(label: "lsof", command: "lsof", icon: "list.bullet"),
+                                    CommandOption(label: "netstat -tuln", command: "netstat -tuln", icon: "chart.bar"),
+                                    CommandOption(label: "ip addr show", command: "ip addr show", icon: "square.grid.2x2"),
+                                    CommandOption(label: "ip route", command: "ip route", icon: "list.bullet"),
                                 ],
-                                simulatedOutput: "LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 511 0.0.0.0:80 0.0.0.0:*"
+                                simulatedOutput: "[模擬] $ netstat -tuln\nProto Local Address Foreign Address State\ntcp 0.0.0.0:22 0.0.0.0:* LISTEN\ntcp 127.0.0.1:80 0.0.0.0:* LISTEN"
                             ),
                         ],
                         finaleMessage: "✅ ネットワーク診断のマスター！"
@@ -1759,16 +1759,16 @@ let expertCourse3 = Course(
                             explanation: "lo（ループバック）インターフェースは 127.0.0.1 に割り当てられ、パケットがNICを経由せず同一ホスト内で折り返します。データベースサーバーが 127.0.0.1 のみでリッスンしている場合、外部からはアクセスできず、同一サーバー上のアプリケーションのみが接続できます。"
                         ),
                         QuizQuestion(
-                            question: "ping 8.8.8.8 は成功するが ping google.com が失敗する。最も考えられる原因は？",
-                            choices: ["DNS解決の失敗（/etc/resolv.conf の設定問題）", "ファイアウォールがICMPをブロックしている", "ネットワークインターフェースが停止している", "デフォルトゲートウェイが設定されていない"],
+                            question: "同一の架空宛先についてIP指定の ping は成功するが、ホスト名の ping が「名前解決に失敗」と表示する。最初に調べるべき範囲は？",
+                            choices: ["名前解決の設定・DNS到達性・ローカルの名前解決経路", "ファイアウォールがICMPをブロックしている", "ネットワークインターフェースが停止している", "デフォルトゲートウェイが設定されていない"],
                             correctIndex: 0,
-                            explanation: "IPアドレス直打ちは成功してドメイン名が失敗するのは DNS の問題です。/etc/resolv.conf の nameserver 設定、または DNS サーバーへの到達性を確認します。ゲートウェイ問題なら IP アドレス直打ちも失敗します。これはネットワーク障害の切り分けで必須の知識です。"
+                            explanation: "同じ宛先へのIP指定が成功し、ホスト名の解決自体が失敗するなら名前解決を疑います。異なる宛先へのpingだけではDNS障害とは断定できません。/etc/resolv.conf の nameserver 設定、または DNS サーバーへの到達性を確認します。ゲートウェイ問題なら IP アドレス直打ちも失敗します。これはネットワーク障害の切り分けで必須の知識です。"
                         ),
                         QuizQuestion(
                             question: "/etc/hosts ファイルに '192.168.1.100 myserver' と記述されています。この設定の効果は？",
-                            choices: ["myserver という名前を DNS より優先して 192.168.1.100 に解決する", "192.168.1.100 からのアクセスを myserver ユーザーに制限する", "myserver というホスト名のSSH接続設定を行う", "myserver へのルーティングを追加する"],
+                            choices: ["myserver のローカル名前解決候補として192.168.1.100を定義する", "192.168.1.100 からのアクセスを myserver ユーザーに制限する", "myserver というホスト名のSSH接続設定を行う", "myserver へのルーティングを追加する"],
                             correctIndex: 0,
-                            explanation: "/etc/hosts は DNS より先に参照されるローカルの名前解決ファイルです。テスト環境でのホスト名解決、DNS が使えない環境での代替、あるいは本番DNSを変更せずに特定のホストの向き先を変えるのに使います。LinuC/LPIC 試験の定番知識です。"
+                            explanation: "/etc/hosts はローカルの名前とアドレスの対応表です。名前解決で参照される順序は /etc/nsswitch.conf やアプリの実装などによって異なります。DNSより必ず先とは限らず、getent hosts などで結果を確認します。"
                         ),
                     ]))
                 ),
@@ -1844,39 +1844,39 @@ let expertCourse3 = Course(
                     emoji: "📝",
                     estimatedMinutes: 12,
                     content: .scenario(ScenarioLesson(
-                        setup: "システムログを監視し、エラーを特定します。",
+                        setup: "systemd の架空ジャーナルを時刻・対象ユニット・優先度で読み取り、障害の手掛かりを探します。",
                         goal: "journalctl, tail でログを分析",
                         steps: [
                             ScenarioStep(
-                                prompt: "システムジャーナルの最新エントリを表示します。",
+                                prompt: "システムジャーナルの直近20件を選びます。",
                                 hint: "journalctl -n 20",
-                                answer: "journalctl",
+                                answer: "journalctl -n 20",
                                 options: [
-                                    CommandOption(label: "journalctl", command: "journalctl", icon: "doc.text.magnifyingglass"),
-                                    CommandOption(label: "tail", command: "tail", icon: "text.alignleft"),
-                                    CommandOption(label: "dmesg", command: "dmesg", icon: "speaker.wave.2"),
+                                    CommandOption(label: "journalctl -n 20", command: "journalctl -n 20", icon: "doc.text.magnifyingglass"),
+                                    CommandOption(label: "journalctl -u nginx -n 10", command: "journalctl -u nginx -n 10", icon: "text.alignleft"),
+                                    CommandOption(label: "journalctl -p err -S today", command: "journalctl -p err -S today", icon: "speaker.wave.2"),
                                 ],
                                 simulatedOutput: "May 11 10:23:45 server kernel: [1234.567] CPU0: Package temperature WARNING\nMay 11 10:24:01 server systemd[1]: Started Session c1"
                             ),
                             ScenarioStep(
                                 prompt: "特定のサービス（nginx）のログのみを表示します。",
                                 hint: "journalctl -u nginx -n 10",
-                                answer: "journalctl",
+                                answer: "journalctl -u nginx -n 10",
                                 options: [
-                                    CommandOption(label: "journalctl", command: "journalctl", icon: "doc.text.magnifyingglass"),
-                                    CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                                    CommandOption(label: "tail", command: "tail", icon: "text.alignleft"),
+                                    CommandOption(label: "journalctl -u nginx -n 10", command: "journalctl -u nginx -n 10", icon: "doc.text.magnifyingglass"),
+                                    CommandOption(label: "journalctl -n 20", command: "journalctl -n 20", icon: "magnifyingglass"),
+                                    CommandOption(label: "journalctl -p err -S today", command: "journalctl -p err -S today", icon: "text.alignleft"),
                                 ],
                                 simulatedOutput: "May 11 10:25:30 server nginx[1234]: Connection from 192.168.1.50 port 54321\nMay 11 10:25:35 server nginx[1234]: HTTP/1.1 200 OK"
                             ),
                             ScenarioStep(
-                                prompt: "今日のエラーレベルのログのみを表示します。",
+                                prompt: "今日の err 以上の重要度（err, crit, alert, emerg）のログを絞り込みます。",
                                 hint: "journalctl -p err -S today",
-                                answer: "journalctl",
+                                answer: "journalctl -p err -S today",
                                 options: [
-                                    CommandOption(label: "journalctl", command: "journalctl", icon: "doc.text.magnifyingglass"),
-                                    CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                                    CommandOption(label: "tail", command: "tail", icon: "text.alignleft"),
+                                    CommandOption(label: "journalctl -p err -S today", command: "journalctl -p err -S today", icon: "doc.text.magnifyingglass"),
+                                    CommandOption(label: "journalctl -n 20", command: "journalctl -n 20", icon: "magnifyingglass"),
+                                    CommandOption(label: "journalctl -u nginx -n 10", command: "journalctl -u nginx -n 10", icon: "text.alignleft"),
                                 ],
                                 simulatedOutput: "May 11 11:45:23 server sshd[5678]: Invalid user admin from 192.168.1.100\nMay 11 12:10:11 server kernel: Out of memory"
                             ),
@@ -1949,8 +1949,8 @@ let expertCourse4 = Course(
                             ),
                             ConceptSection(
                                 heading: "プロセス管理コマンド",
-                                body: "• ps: プロセスのスナップショット表示\n• top: リアルタイムプロセス監視\n• kill: プロセスにシグナルを送信\n• bg/fg: バックグラウンド/フォアグラウンドで実行\n• jobs: シェルのジョブリスト表示\n\nシグナルの種類：\n• SIGTERM（-15）: 正常終了要求（プロセスがキャッチ可能）\n• SIGKILL（-9）: 強制終了（プロセスがキャッチ不可）\n• SIGSTOP（-19）: 一時停止\n• SIGCONT（-18）: 再開\n\n手順：まず SIGTERM で正常終了を試み、応答なければ SIGKILL で強制終了します。",
-                                codeSample: "kill -15 1234\n# PID 1234 に終了シグナル\nkillall java\n# プロセス名を指定して全インスタンス終了",
+                                body: "• ps: プロセスのスナップショット表示\n• top: リアルタイムプロセス監視\n• kill: プロセスにシグナルを送信\n• bg/fg: バックグラウンド/フォアグラウンドで実行\n• jobs: シェルのジョブリスト表示\n\nシグナルの種類：\n• SIGTERM（-15）: 正常終了要求（プロセスがキャッチ可能）\n• SIGKILL（-9）: 強制終了（プロセスがキャッチ不可）\n• SIGSTOP（-19）: 一時停止\n• SIGCONT（-18）: 再開\n\n対象・所有者・PIDの再確認、停止許可と影響を確認し、まず通常の終了手順やTERMを検討します。応答がない場合は状態と原因を調査し、必要なら管理者へ相談。KILLは最後の手段で直ちに終了する保証はありません。",
+                                codeSample: "ps -p 1234 -o pid,user,stat,cmd\n# 対象と状態を確認する（停止操作は行わない）",
                                 tip: nil
                             )
                         ]
@@ -1964,9 +1964,9 @@ let expertCourse4 = Course(
                         scenario: "システムで実行中のプロセスを確認する必要があります。",
                         prompt: "全プロセスを詳細表示するコマンドは？",
                         hint: "ps aux で全プロセスをリスト表示",
-                        answer: "ps",
+                        answer: "ps aux",
                         options: [
-                            CommandOption(label: "ps aux", command: "ps", icon: "rectangle.stack"),
+                            CommandOption(label: "ps aux", command: "ps aux", icon: "rectangle.stack"),
                             CommandOption(label: "top", command: "top", icon: "chart.bar.fill"),
                             CommandOption(label: "jobs", command: "jobs", icon: "briefcase.fill"),
                         ],
@@ -1979,41 +1979,41 @@ let expertCourse4 = Course(
                     emoji: "🛑",
                     estimatedMinutes: 14,
                     content: .scenario(ScenarioLesson(
-                        setup: "暴走したプロセスを特定し、適切に終了します。",
+                        setup: "架空の研修端末で負荷の高い自分のテスト処理を特定します。PID・所有者・対象の承認を確認して終了要求を送る手順を学び、実プロセスは停止しません。",
                         goal: "ps, kill で段階的にプロセスを制御",
                         steps: [
                             ScenarioStep(
-                                prompt: "特定のユーザーが実行しているプロセスをリスト表示します。",
-                                hint: "ps -u username",
-                                answer: "ps",
+                                prompt: "利用者 learner のプロセスを一覧表示します。",
+                                hint: "ps -u learner",
+                                answer: "ps -u learner",
                                 options: [
-                                    CommandOption(label: "ps", command: "ps", icon: "rectangle.stack"),
+                                    CommandOption(label: "ps -u learner", command: "ps -u learner", icon: "rectangle.stack"),
                                     CommandOption(label: "top", command: "top", icon: "chart.bar.fill"),
-                                    CommandOption(label: "pgrep", command: "pgrep", icon: "magnifyingglass"),
+                                    CommandOption(label: "pgrep -f stress-test-app", command: "pgrep -f stress-test-app", icon: "magnifyingglass"),
                                 ],
                                 simulatedOutput: "PID TTY STAT TIME COMMAND\n1234 ? S 0:05 /usr/bin/python script.py\n1235 ? R 5:23 stress-test-app"
                             ),
                             ScenarioStep(
                                 prompt: "stress-test-app（PID 1235）を検索します。",
                                 hint: "pgrep -f stress-test-app",
-                                answer: "pgrep",
+                                answer: "pgrep -f stress-test-app",
                                 options: [
-                                    CommandOption(label: "pgrep", command: "pgrep", icon: "magnifyingglass"),
-                                    CommandOption(label: "grep", command: "grep", icon: "magnifyingglass"),
-                                    CommandOption(label: "pidof", command: "pidof", icon: "number"),
+                                    CommandOption(label: "pgrep -f stress-test-app", command: "pgrep -f stress-test-app", icon: "magnifyingglass"),
+                                    CommandOption(label: "grep stress-test-app", command: "grep stress-test-app", icon: "magnifyingglass"),
+                                    CommandOption(label: "ps -u learner", command: "ps -u learner", icon: "number"),
                                 ],
                                 simulatedOutput: "1235"
                             ),
                             ScenarioStep(
-                                prompt: "プロセス 1235 に終了シグナルを送ります。",
-                                hint: "kill -15 1235",
-                                answer: "kill",
+                                prompt: "PID 1235 は対象の自分の研修処理であると再確認済み、終了の許可も得ています。まず TERM の終了要求を送るコマンドを選びます。",
+                                hint: "kill -TERM 1235",
+                                answer: "kill -TERM 1235",
                                 options: [
-                                    CommandOption(label: "kill", command: "kill", icon: "xmark.circle"),
-                                    CommandOption(label: "killall", command: "killall", icon: "xmark.circle.fill"),
-                                    CommandOption(label: "pkill", command: "pkill", icon: "xmark"),
+                                    CommandOption(label: "kill -TERM 1235", command: "kill -TERM 1235", icon: "xmark.circle"),
+                                    CommandOption(label: "ps -p 1235", command: "ps -p 1235", icon: "xmark.circle.fill"),
+                                    CommandOption(label: "pgrep -f stress-test-app", command: "pgrep -f stress-test-app", icon: "xmark"),
                                 ],
-                                simulatedOutput: "user@linux:~$ kill -15 1235"
+                                simulatedOutput: "[模擬] $ kill -TERM 1235\n終了要求を送信（終了したとはまだ断定しない）。状態と所有者を再確認します。"
                             ),
                         ],
                         finaleMessage: "✅ プロセス制御のエキスパート！"
@@ -2039,13 +2039,13 @@ let expertCourse4 = Course(
                             QuizQuestion(
                                 question: "プロセスに kill -15（SIGTERM）を送ったが反応がなかった。次の行動として正しい順序は？",
                                 choices: [
-                                    "まず数秒待ち、それでも終了しなければ kill -9（SIGKILL）を送る",
+                                    "対象・所有者・PID・状態と停止影響を再確認し、必要なら管理者へ相談。強制終了は許可された最後の手段",
                                     "即座に kill -9 を送る（-15 が効かない場合は -9 しかない）",
                                     "プロセスを無視する（自然に終了するまで待つ）",
                                     "サーバーを再起動する"
                                 ],
                                 correctIndex: 0,
-                                explanation: "SIGTERM はプロセスに「終了してください」と伝えるシグナルで、プロセスはシグナルをキャッチして後処理（ファイルのクローズ、ロックの解放など）を行えます。ただし無視したりキャッチ不能な状態のプロセスには効きません。SIGKILL はカーネルレベルで強制終了するため必ず効きますが、後処理ができないためファイル破損のリスクがあります。まず SIGTERM、それから SIGKILL が適切な手順です。"
+                                explanation: "TERMは終了要求で、処理側が後処理や無視を選ぶ場合があります。PIDが再利用されていないか、権限・状態（Dなど）・サービス管理者を再確認します。KILLは捕捉できないシグナルですが、割り込み不能な待機状態等では直ちに終了するとは限らず、権限不足では送信できません。データやサービスへの影響があるので、通常の停止手段を優先し、許可のある最後の手段とします。"
                             ),
                             QuizQuestion(
                                 question: "nice -n 10 ./heavy-task.sh を実行した。このコマンドの効果は？",
@@ -2069,4 +2069,414 @@ let expertCourse4 = Course(
 // MARK: - Public Curriculum Array
 var comprehensiveAllCourses: [Course] {
     [basicsCourse, standardCourse, advancedCourse, expertCourse1, expertCourse2, expertCourse3, expertCourse4]
+}
+
+// MARK: - Instructor-led worked examples
+// Different sample names from graded practice. All transcripts are illustrative;
+// this app never invokes these commands on a device or remote host.
+enum TeachingCurriculum {
+    private static let commands: [String: TeachingWorkedExample] = [
+        "pwd": .init(
+            "ターミナルで今いるディレクトリを作業ディレクトリと呼びます。menu.txt のような相対パスはそこを起点に解決されます。pwd は現在地を絶対パスで表示するだけで、ファイルも現在地も変更しません。",
+            "別プロジェクトにも menu.txt がある。今は料理メモのフォルダにいる。",
+            "pwd", "/home/teacher/recipes",
+            "現在地を確認できたので、次の相対パスは /home/teacher/recipes から解決されると判断できます。"),
+        "ls": .init(
+            "ls は名前の一覧を取得します。場所を引数に渡せば移動せずに中を確認できます。-l は種類・権限・所有者・サイズなどの詳細を表示し、-a は隠しファイルも含めます。",
+            "letters/ に mail.txt と .draft があり、その中身は未確認。",
+            "ls -l letters/", "-rw-r--r-- 1 teacher staff 42 Jan 2 09:00 mail.txt",
+            "先頭の - は通常ファイル、42 はバイト数。-l だけでは .draft は表示されません。中身を読むなら cat などが別に必要です。"),
+        "cd": .init(
+            "cd はシェルの作業ディレクトリを変える組み込み操作です。相対パスは今いる場所から、/ で始まる絶対パスはルートから探します。フォルダ自体を動かすのではありません。",
+            "現在地 /home/teacher、documents/ が存在する。",
+            "cd documents\npwd", "/home/teacher/documents",
+            "pwd で移動を確認できました。cd .. は親へ戻ります。対象がなければ移動せずエラーになります。"),
+        "cp": .init(
+            "cp は第1引数に既存のコピー元、第2引数にコピー先を取ります。複製なので元は残ります。編集前の控えを別名で作ると、後から比較・復元するための材料になります。",
+            "lesson.txt の内容は color=blue。lesson.bak はまだない。",
+            "cp lesson.txt lesson.bak\nls\ncat lesson.bak",
+            "lesson.txt  lesson.bak\ncolor=blue",
+            "両方の名前が残り、複製先の内容も一致しています。元を残したい目的に mv は合いません。",
+            "同名のコピー先があれば上書きの可能性があります。実務で重要なデータは別媒体や復元可能性も確認します。"),
+        "mv": .init(
+            "mv は第1引数から第2引数へ移動または改名します。第2引数が既存ディレクトリなら、その中に元の名前で入ります。cp と違って成功後は元の場所に残りません。",
+            "memo.txt と既存の archive/ がある。archive/ は空。",
+            "mv memo.txt archive/\nls\nls archive/",
+            "archive/\nmemo.txt",
+            "現在地の一覧から memo.txt が消え、保管先に存在します。コピーだと二重に残るため、今回の整理目的とは異なります。",
+            "移動先の同名ファイル、権限、元の場所を事前に確認します。"),
+        "rm": .init(
+            "rm はファイル名を指定してディレクトリエントリを削除する操作です。通常のゴミ箱を経由しません。不要と確認した1件を正確に指定し、-i で削除前の対話確認を要求できます。",
+            "研修用フォルダに old-test.log と keep.log。前者だけ不要と確認済み。",
+            "ls old-test.log\nrm -i old-test.log",
+            "old-test.log\nrm: remove regular file 'old-test.log'? [確認待ち]",
+            "ここでは確認待ちで、まだ削除されていません。対象が正しいと判断した本人だけが確認に応答します。",
+            "実際の削除を試す例ではありません。ワイルドカード・強制・再帰削除を安易に使わないでください。"),
+        "mkdir": .init(
+            "mkdir はディレクトリという入れ物を作ります。touch は通常ファイルを作るため役割が異なります。-p は必要な親ディレクトリも作る指定です。",
+            "作業場所には原稿 paper.txt だけがあり、保管用 drafts/ がない。",
+            "mkdir drafts\nls", "drafts  paper.txt",
+            "drafts は空のディレクトリで、paper.txt は元のままです。移動は別操作です。"),
+        "touch": .init(
+            "touch は対象がなければ空の通常ファイルを作り、既存なら既定でアクセス・更新時刻を現在に変更します。文字を書き込む操作ではありません。",
+            "notes.txt は中身あり。new.sh はまだない。",
+            "touch new.sh\nls -l new.sh",
+            "-rw-r--r-- 1 teacher staff 0 Jan 2 09:00 new.sh",
+            "サイズ0バイトなので入れ物だけができました。スクリプトの内容や実行ビットは別に用意します。"),
+        "cat": .init(
+            "cat は指定した短いファイルの内容を標準出力に送ります。標準出力は既定では画面で、パイプで別コマンドの標準入力にも渡せます。単独ではファイルを編集しません。",
+            "colors.txt の1行目が red、2行目が blue。",
+            "cat colors.txt", "red\nblue",
+            "全行をそのまま確認できます。巨大なファイルには head、tail、less などを目的に応じて使用します。"),
+        "grep": .init(
+            "grep はパターンに一致した行全体を出力します。既定は大文字と小文字を区別し、-i で区別しない検索、-F で正規表現ではなく固定文字列検索になります。",
+            "events.txt に OK start / Warning retry / WARNING timeout / OK end の4行。",
+            "grep -i 'warning' events.txt",
+            "Warning retry\nWARNING timeout",
+            "警告を含む2行だけが残り、ファイルは変更されません。内容を探す grep とファイル名を探す find は別です。"),
+        "sed": .init(
+            "sed は入力を行単位に変換し、既定では変換結果を標準出力へ送ります。s/old/new/ は各行最初の一致を置換し、末尾の g はその行のすべての一致を置換します。",
+            "colors.txt の1行が red red blue。",
+            "sed 's/red/green/g' colors.txt",
+            "green green blue",
+            "g により2つの red が変わります。g なしなら green red blue。元の colors.txt は red red blue のままです。",
+            "実ファイルを編集する -i や > は今回使いません。"),
+        "wc": .init(
+            "wc -l は入力の改行数を数えます。各記録が改行で終わるログなら行数と一致します。-w は単語数、-c はバイト数です。",
+            "events.txt は alpha、beta、gamma の3行で各行末に改行あり。",
+            "cat events.txt | wc -l", "3",
+            "パイプ右側には cat の出力3行が入り、改行3個が数えられました。最終行に改行がなければ表示上の行数とずれる場合があります。"),
+        "chmod": .init(
+            "権限の3桁は所有者(u)、所属グループ(g)、その他(o)。各桁は読み r=4、書き w=2、実行 x=1 の合計です。chmod はファイル内容や所有者を変えず、権限を変えます。",
+            "draft.txt: -rw-r--r-- (644)。所有者は読み書き、他の人は読みのみ。",
+            "chmod 640 draft.txt\nls -l draft.txt",
+            "-rw-r----- 1 teacher staff 42 Jan 2 09:00 draft.txt",
+            "6=4+2、4=読み、0=なし。所有者の読み書きとグループの読みを残し、その他のアクセスを外しました。u+x は所有者の実行ビットだけを追加する別形式です。",
+            "実際のアクセスは親ディレクトリ・ACL等にも依存し、777でむやみに解決しません。"),
+        "bash": .init(
+            "Bash は入力を解釈してプログラムを実行するシェルです。bash file.sh は Bash にスクリプトを読ませるため、通常スクリプトの読み取り権限は必要ですが実行ビットは不要です。",
+            "sample.sh の内容は echo 'Ready'。読み取り可能だが実行ビットなし。",
+            "bash sample.sh", "Ready",
+            "Bash がファイルを読み、echo を実行しました。cat は内容の表示だけで、実行しません。",
+            "自分で内容を確認したスクリプトだけを実行します。"),
+        "./script": .init(
+            "./ は今いるディレクトリを明示する相対パスです。./sample.sh はファイル自身を直接起動します。通常は実行権限と適切なshebang（先頭のインタプリタ指定）が必要です。",
+            "sample.sh: #!/bin/sh と echo Ready、所有者に実行ビットあり。現在地に存在。",
+            "./sample.sh", "Ready",
+            "PATH の検索に頼らず意図したファイルを直接実行できました。bash sample.sh は Bash に読み込ませる別の方法です。"),
+        "ssh": .init(
+            "SSH は暗号化された通信で遠隔サーバーのシェルを開く仕組みです。user@host は利用者名と接続先です。ホスト鍵で相手を確認し、認証後にリモート側の作業場所になります。",
+            "許可済みの架空検証サーバー、登録済みのホスト鍵、利用者 reviewer。",
+            "ssh reviewer@demo.example.test",
+            "[模擬] 登録済みホスト鍵と一致\nreviewer@demo:~$",
+            "プロンプトがリモートへ変わりました。新しい接続先か確認してから操作し、exit で接続を終了します。",
+            "未知のホスト鍵は管理者の信頼できる情報と別経路で照合。教材は接続・認証を実行しません。"),
+        "curl": .init(
+            "curl はURLへリクエストを送って応答を受けるツールです。通常のHTTP GETでは本文が表示されます。-i はヘッダーも表示し、-I（大文字）は通常HEADで本文がありません。",
+            "架空APIの応答が成功したか、形式と本文を確認したい。",
+            "curl -i https://demo.example.test/health",
+            "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"ready\":true}",
+            "200はHTTP上の成功、Content-Typeは形式の情報です。JSON内容が期待した状態かはさらに判断します。",
+            "例示用ドメインです。認証情報や実通信は使用しません。"),
+        "jq": .init(
+            "jq はJSONの構造を解析して必要な値を取り出します。.summary.failed は summary オブジェクト内の failed キーをたどる式です。文字列を含む行を探す grep とは役割が違います。",
+            "report.json: {\"summary\":{\"failed\":3,\"total\":7}}",
+            "jq '.summary.failed' report.json", "3",
+            "取り出したのは failed の値3で、totalの7とは違います。存在しないキーなら通常 null、無効なJSONなら解析エラーを確認します。"),
+        "df": .init(
+            "df はファイルシステムの総容量・使用量・利用可能量を確認します。-h は読みやすい二進単位表示、場所を指定するとその場所が載るファイルシステムを調べます。",
+            "12 GiBのデータを書き出す予定。対象は /work。",
+            "df -h /work",
+            "Filesystem Size Used Avail Use% Mounted on\n/dev/sda2 80G 60G 20G 75% /work",
+            "Availの約20Gと必要な12 GiBを比較します。使用率だけでなく余裕や丸めも確認します。容量を使う場所の特定は du です。"),
+        "du": .init(
+            "du は指定したファイル・ディレクトリが使用するディスク量を集計します。-s は指定した各対象の合計、-h は読みやすい単位です。df が示すファイルシステム全体の空きとは異なります。",
+            "work/ の images と drafts のどちらが大きいか知りたい。",
+            "du -sh images drafts", "12G images\n3G drafts",
+            "比較した範囲では images が大きいと分かります。容量の大きさだけでは不要かどうか判断できません。"),
+        "ps": .init(
+            "ps は実行中プロセスの一時点の情報を表示します。PIDはプロセス識別子です。ps -ef は広い範囲のプロセスと情報を表示する一形式です。",
+            "同名の作業が複数ある。まず処理を識別したい。",
+            "ps -ef", "UID PID PPID ... CMD\nteacher 421 ... render\nteacher 422 ... render",
+            "同名でもPID 421と422は別の処理。停止の前に対象と所有者、影響を確認します。"),
+        "pgrep": .init(
+            "pgrep はプロセス名などの条件に一致するPIDを探します。-a はPIDに加えコマンドラインを表示します。見つかるPIDが複数あることもあります。",
+            "renderという名前の処理が二つある。",
+            "pgrep -a render", "421 render draft\n422 render final",
+            "候補を区別するにはPIDと起動引数などの確認が必要。検索だけではプロセスを停止しません。"),
+        "kill": .init(
+            "kill はPIDにシグナルを送ります。既定のTERMは終了要求で、必ず直ちに停止するわけではありません。KILLは強制終了で保存処理等ができないため最後の手段です。",
+            "許可された研修用処理PID 421だけを終了する想定。対象をpsで確認済み。",
+            "kill -TERM 421", "[模擬] 終了要求を送信（通常は成功時に出力なし）",
+            "シグナル送信と実際の終了は別なので、再度状態を確認します。",
+            "実プロセスは停止しない説明例です。別の利用者やサービスのPIDに試しません。"),
+        "find": .init(
+            "find は指定した開始場所以下を探索します。-type f は通常ファイル、-name は名前の条件、-mtime は丸められた24時間単位の更新時刻です。ワイルドカードは引用してシェルで展開させないようにします。",
+            "drafts/ に old.txt、new.txt、old.log。old.txt は40日、new.txt は1日前に更新。",
+            "find drafts -type f -name '*.txt' -mtime +30",
+            "drafts/old.txt",
+            "条件をすべて満たす名前だけが表示されます。+30 は完全な24時間単位で31日以上が対象。確認だけで削除しません。"),
+        "journalctl": .init(
+            "journalctl は systemd ジャーナルに記録されたイベントを調べます。-u は対象ユニット、--since は期間、-n は直近件数を絞ります。ログが存在し読み取り権限があることが前提です。",
+            "架空サービス example.service の今朝の失敗を調べたい。",
+            "journalctl -u example.service --since today -n 3",
+            "09:02 example.service: started\n09:06 example.service: timeout\n09:07 example.service: retry",
+            "時系列から原因候補が見えますが、ログだけで原因を断定しません。状態変更は行いません。"),
+        "id": .init(
+            "id は数値のユーザーID（UID）、主グループID（GID）、補助グループなどを表示します。名前だけを返す whoami と違い、現在のプロセスの所属グループを調べるのに役立ちます。",
+            "共有メモの読み取り権限が staff グループにある。",
+            "id", "uid=1002(teacher) gid=1002(teacher) groups=1002(teacher),1201(staff)",
+            "staff 所属が確認できました。ファイルの所有・権限と親ディレクトリの通過権限を別に確認します。"),
+        "ip": .init(
+            "ip addr show はLinux上のインターフェースと割り当てアドレスを確認します。ip route は宛先に使う経路表です。調査の最初に設定を変更せず現状を確認します。",
+            "自端末のネットワーク接続が疑わしい。",
+            "ip addr show", "2: eth0: ... state UP\n    inet 192.0.2.10/24 ...",
+            "eth0に例示用アドレスが割り当てられています。これだけではインターネットやWebサービスに接続できるとは言えません。"),
+        "ping": .init(
+            "ping はICMPの要求に対する応答を調べます。-c 3 は3回で終了する指定です。ICMPが制限される環境もあるため、応答なしとホスト不存在・HTTP停止は同じではありません。",
+            "架空の宛先からICMPの応答が返るかを調べたい。",
+            "ping -c 3 192.0.2.20", "3 packets transmitted, 0 received, 100% packet loss",
+            "この計測では応答がなかったことだけが分かります。経路・応答制限・サービス状態を別に確認します。",
+            "教材の模擬出力です。ネットワーク通信は行いません。"),
+        "apt": .init(
+            "apt はDebian系のパッケージ管理ツールです。search はパッケージ情報の検索、update は索引の取得、install は導入を行います。導入や更新には環境・権限・影響の確認が必要です。",
+            "まだインストールせず、JSON処理ツールの候補を調べたい。",
+            "apt search jq", "jq/... command-line JSON processor",
+            "名前と説明の候補が分かります。実際の導入は配布元、バージョン、依存関係と許可を確認してから行います。"),
+        "traceroute": .init(
+            "traceroute はTTL（到達可能なホップ数）などを段階的に変えて経路上の応答を観察します。経路や応答は環境に依存し、一部の応答なしは通信断とは限りません。",
+            "架空の遠隔サービスまでの経路を調べたい。",
+            "traceroute 192.0.2.20", "1  192.0.2.1  1 ms\n2  * * *\n3  192.0.2.20  20 ms",
+            "2番目の応答は得られませんでしたが、3番目には到達しています。単独の * で経路障害を断定しません。",
+            "模擬例です。実通信を行いません。環境により別途ツールが必要です。"),
+        "netstat": .init(
+            "netstat -an はソケットや接続先を数値形式で表示します。名前解決を避ける -n と、一覧範囲を広げる -a です。Linuxでは ss が利用されることもあります。",
+            "ローカルのアプリが8080番ポートで待ち受けているか確認。",
+            "netstat -an", "tcp ... 127.0.0.1:8080 ... LISTEN",
+            "ループバックに待ち受けが見えます。外部公開やサービスが正常応答することまでは保証しません。"),
+        "useradd": .init(
+            "useradd は既存のLinux環境に利用者アカウントを追加する管理操作です。ホーム作成は設定や -m などに依存します。作成後のパスワードや所属、権限は別の確認事項です。",
+            "許可された研修環境で専用アカウントを追加する想定。",
+            "useradd -m trainee\nid trainee", "[模擬] uid=1003(trainee) gid=1003(trainee) groups=...",
+            "id でアカウントの存在・ID・所属を確認します。IDの具体値は環境依存です。",
+            "実端末のアカウント変更は行いません。管理者の許可と方針が必要です。"),
+        "usermod": .init(
+            "usermod は既存利用者の属性を変更します。-G は補助グループの指定、-aG は既存補助グループを保持しながら追加する形式です。-aなしの-Gは既存所属を失わせる可能性があります。",
+            "trainee は design に所属。許可を得て review を追加する想定。",
+            "usermod -aG review trainee\nid trainee",
+            "[模擬] groups=... design,review",
+            "旧所属と新所属を確認します。ログイン中のセッションには変更が直ちに反映されない場合があります。",
+            "管理操作の説明例であり、実際の利用者やアクセスは変更しません。"),
+        "passwd": .init(
+            "passwd はアカウントの認証用パスワードを変更する対話型コマンドです。パスワードはコマンドライン引数や履歴に残さず、本人が安全な対話入力で扱います。",
+            "許可された自分のアカウントの認証情報を変更する想定。",
+            "passwd", "[模擬] Current password: [秘密の入力待ち]",
+            "ここでは入力待ちで変更はしていません。実端末では本人が安全な欄で入力します。",
+            "教材では秘密の入力・保存・認証操作を行いません。"),
+        "systemctl": .init(
+            "systemctl はsystemdのユニットを管理します。statusは現状の表示、restartは状態の変更、enableは通常起動時の自動起動設定です。状態確認と変更を区別します。",
+            "架空のWebサービスの稼働状態を確認したい。",
+            "systemctl status example.service",
+            "● example.service\n  Active: active (running)",
+            "systemd上の状態はrunningですが、利用者へのHTTP応答までは保証しません。必要ならログや応答を追加確認します。",
+            "架空サービスです。再起動等は許可・影響を確認してから行います。")
+    ]
+
+    static func workedExample(for commandKey: String) -> TeachingWorkedExample? { commands[commandKey] }
+
+    static func conceptWorkedExample(for title: String) -> TeachingWorkedExample? {
+        switch title {
+        case "カーネル・ディストリビューション・GNU":
+            return .init("カーネルはCPU・メモリ・機器とのやり取りを管理する中核です。ディストリビューションはカーネルにユーザー空間の道具、パッケージ管理、初期設定などを組み合わせた配布環境です。GNUは多くのユーザー空間ツールを提供します。",
+                         "同じLinuxカーネルを使う架空のUbuntu系とFedora系端末。",
+                         "uname -s\ncat /etc/os-release",
+                         "Linux\nNAME=Ubuntu（端末例）",
+                         "カーネル名はLinux、配布環境はUbuntuです。コマンドやパッケージ管理が同じとは限りません。")
+        case "シェルの種類とコマンド実行の仕組み":
+            return .init("ターミナルは文字入出力の窓口、シェルは文法を解釈して組み込みや外部プログラムを実行する道具、カーネルは実行に必要な資源・機器を管理します。",
+                         "ターミナルでBashが動いている架空の端末。",
+                         "type cd\ntype ls",
+                         "cd is a shell builtin\nls is /usr/bin/ls（例）",
+                         "cd はシェル自身の作業場所を変える組み込み、ls は通常外部プログラムです。ターミナルがコマンドを直接実行するわけではありません。")
+        case "Linuxファイルシステム階層（FHS）":
+            return .init("すべての絶対パスは / を起点にします。/etc は多くのシステム設定、/var は変動するデータ、ホームは個人資料、/tmp は一時ファイルが主用途です。環境で配置や削除方針が異なります。",
+                         "自分の個人メモを長く保管したい。",
+                         "pwd\nprintf '%s\\n' \"$HOME\"",
+                         "/home/teacher\n/home/teacher",
+                         "自分のホームと現在地が確認できました。設定用 /etc や一時用 /tmp に個人資料を置く理由はありません。")
+        case "ユーザーとグループの概念": return commands["id"]
+        case "パッケージ管理コマンド入門": return commands["apt"]
+        case "systemd とサービスの基本": return commands["systemctl"]
+        case "ネットワークの基本概念": return commands["ip"]
+        case "ディスクとログ管理の基礎": return commands["df"]
+        case "ログ管理とシステムログ": return commands["journalctl"]
+        case "プロセス管理の基礎": return commands["ps"]
+        default: return nil
+        }
+    }
+
+
+
+    /// Each typed practice has a worked example that teaches the exact operation
+    /// or prerequisite, but never presents the full graded input as the example.
+    static func practiceWorkedExample(for practice: any TypedPractice) -> TeachingWorkedExample? {
+        switch practice {
+        case is CopyPractice: return commands["cp"]
+        case is MovePractice: return commands["mv"]
+        case is ListDetailsPractice: return commands["ls"]
+        case is TouchPractice: return commands["touch"]
+        case is GrepPractice: return commands["grep"]
+        case is SedPreviewPractice: return commands["sed"]
+        case is WorkingDirectoryPractice: return commands["pwd"]
+        case is ChangeDirectoryPractice: return commands["cd"]
+        case is IdentityPractice: return commands["id"]
+        case let permission as PermissionPractice:
+            switch permission.filename {
+            case "access-note.txt":
+                return .init("所有者だけに読み取りを許し、書き込みと実行を外すには所有者4、グループ0、その他0を指定します。既存モードを明示的に置き換える指定です。",
+                             "reference.txt は -rw-r-----。所有者の誤編集を防ぎたい。",
+                             "chmod 400 reference.txt\nls -l reference.txt", "-r-------- ... reference.txt",
+                             "表示上は所有者の読みのみです。ファイル削除や実際のアクセスは親ディレクトリの権限等にも依存します。")
+            case "review-notes.txt":
+                return .init("読み書きは4+2=6、実行不要なら1は加えません。所有者とグループのみ読み書きの場合は660です。",
+                             "team.txt の所有者と既存グループに共同編集を認める想定。",
+                             "chmod 660 team.txt\nls -l team.txt", "-rw-rw---- 1 teacher review ... team.txt",
+                             "所有者・reviewの権限は読み書き、それ以外はなし。利用者の所属自体は id などで別に確認します。")
+            case "publish.sh":
+                return .init("所有者は読み書き実行7、他には読み実行5だけなら755です。実行xは内容の編集wとは独立です。",
+                             "training.sh は読み書き可能な所有者だけが管理し、他は読み・実行を許可する。",
+                             "chmod 755 training.sh\nls -l training.sh", "-rwxr-xr-x ... training.sh",
+                             "中央・右側にwがないため内容変更は許していません。実行できるかは権限とファイル内容等で確認します。")
+            default:
+                return .init("自分は読み書き実行7、同じチームには読み実行5、チーム外には権限なし0。必要な権限の合計を3桁に並べます。",
+                             "team-task.sh はチームだけに公開する確認済みスクリプト。",
+                             "chmod 750 team-task.sh\nls -l team-task.sh", "-rwxr-x--- ... team-task.sh",
+                             "所有者とグループだけ実行ビットあり。その他の権限はありません。")
+            }
+        case is SSHLoginPractice: return commands["ssh"]
+        case is HTTPStatusPractice: return commands["curl"]
+        case let log as LogInspectionPractice:
+            switch log.stage {
+            case .read: return commands["cat"]
+            case .filter: return pipelineExample(count: false)
+            case .count: return pipelineExample(count: true)
+            }
+        case let files as FileOrganizationPractice:
+            switch files.stage {
+            case .backup: return commands["cp"]
+            case .archive: return commands["mv"]
+            case .cleanup: return commands["rm"]
+            }
+        case let script as ScriptLifecyclePractice:
+            switch script.stage {
+            case .prepare: return commands["touch"]
+            case .permission: return .init("実行ビット x は読み取りや書き込みと別です。自分だけの実行を許すなら、他の権限を変えない u+x を使います。",
+                                           "sample.sh は内容とshebang確認済み、-rw-------。",
+                                           "chmod u+x sample.sh\nls -l sample.sh", "-rwx------ ... sample.sh",
+                                           "所有者の実行権限だけ増えました。まだ実行はしていません。")
+            case .directRun: return commands["./script"]
+            }
+        case let network as NetworkInspectionPractice:
+            switch network.stage {
+            case .connect: return commands["ssh"]
+            case .fetchBody: return .init("HTTP GETの本文だけを使うなら通常の curl を使用します。-i はヘッダーも含み、-I は通常HEADなので本文が得られません。",
+                                          "架空APIのJSON本文を次の解析に渡したい。",
+                                          "curl https://demo.example.test/report", "{\"summary\":{\"failed\":3}}",
+                                          "画面にJSON本文だけが出ました。状態コードを確認するときは別途ヘッダー等を調べます。")
+            case .selectCount: return .init("パイプは左の標準出力を右の標準入力へ渡します。curl のJSON本文を jq で構造に沿って選ぶと、特定の値だけ取り出せます。",
+                                            "架空APIが {\"summary\":{\"failed\":3,\"total\":7}} を返す。",
+                                            "curl https://demo.example.test/report | jq '.summary.failed'", "3",
+                                            "failed は3で total は7。HTTPの成功とJSONの内容は別に確認します。")
+            }
+        case let storage as StorageTriagePractice:
+            switch storage.stage {
+            case .filesystem: return commands["df"]
+            case .directories: return commands["du"]
+            case .candidates: return commands["find"]
+            }
+        default: return nil
+        }
+    }
+
+    private static func pipelineExample(count: Bool) -> TeachingWorkedExample {
+        .init("パイプ | は左の出力を右の入力へ接続します。cat で全行を出し、grep で含む行だけに絞った後、必要なら wc -l で改行数を数えます。",
+              "example.log は INFO start / ERROR timeout / INFO done の3行（各行末に改行）。",
+              count ? "cat example.log | grep ERROR | wc -l" : "cat example.log | grep ERROR",
+              count ? "1" : "ERROR timeout",
+              count ? "一致する行は1行です。1行は独立した障害1件と同義ではありません。" : "全3行のうち、ERROR に一致した1行だけが出力されます。")
+    }
+
+    static func scenarioOverview(for lesson: Lesson) -> TeachingWorkedExample? {
+        switch lesson.title {
+        case "ファイル操作の複合シナリオ":
+            return .init("作業の目的を先に分けます。残すには cp、場所だけ変えるには mv、不要と確認した1件だけ取り除くには rm。操作前後の一覧と、必要に応じて内容を比較します。",
+                         "recipe.txt は編集前の控えが必要。draft.tmp は保管。old.log は不要と確認済み。",
+                         "cp recipe.txt recipe.bak\nmv draft.tmp archive/\nls old.log",
+                         "recipe.txt と recipe.bak が残る。archive/draft.tmp に移動。old.log はまだ削除していない。",
+                         "控えの内容一致・保管先の存在・削除前の対象と許可を順番に確認します。")
+        case "ログ解析の実務シナリオ": return pipelineExample(count: true)
+        case "chmod 実践シナリオ":
+            return .init("権限は所有者・グループ・その他の順。r=4、w=2、x=1を別々に合計し、必要な用途だけ許可します。ファイルの種類記号（先頭の - など）と9個の権限文字を区別して読みます。",
+                         "sample.sh はownerだけ編集、他は実行・読み取り。note.txt は共有メモで実行不要。",
+                         "chmod 755 sample.sh\nchmod 640 note.txt",
+                         "sample.sh: -rwxr-xr-x\nnote.txt: -rw-r-----",
+                         "スクリプトと参照文書で必要な権限は異なります。ファイルのグループ表示だけでは利用者の所属は分かりません。")
+        case "スクリプト作成の実践":
+            return .init("スクリプト作業は入れ物の作成、内容の保存、実行権限、実行の順です。touch だけで実行できる処理が書かれるわけではありません。",
+                         "sample.sh がない。教材で保存する内容は #!/bin/sh と echo Ready。",
+                         "touch sample.sh\n[内容を保存]\nchmod u+x sample.sh\n./sample.sh",
+                         "Ready",
+                         "最後に出力を確認します。空ファイルを実行するだけでは目的の処理を実現できません。")
+        case "ネットワークコマンド実践":
+            return .init("遠隔シェルを開くSSH、HTTP本文を読むcurl、JSON値を抽出するjqは異なる役割を担います。接続先・ホスト鍵の確認、HTTP応答、JSON構造を順に理解します。",
+                         "許可済みの架空ホストと、failed=3を含むJSONの架空API。",
+                         "ssh reviewer@demo.example.test\ncurl https://demo.example.test/report | jq '.summary.failed'",
+                         "[模擬] 接続済み\n3",
+                         "必要な値を抽出できました。SSH成功・HTTP成功・業務上の成功は同義ではありません。",
+                         "実際の接続・認証・通信は行いません。")
+        case "ディスク容量の管理":
+            return .init("容量調査は df で対象ファイルシステムの空き、du で使用量が大きい場所、find で条件に合うファイル候補の順に進めます。候補の存在は削除許可や空き容量の回復を意味しません。",
+                         "/workに12 GiBを保存予定。空き約20G、imagesが12G、draftsが3G。",
+                         "df -h /work\ndu -sh images drafts\nfind drafts -type f -name '*.txt' -mtime +30",
+                         "Avail 20G\n12G images\n3G drafts\ndrafts/old.txt",
+                         "必要量と空きを比較し、さらに候補の個別容量・利用状況・保持方針・許可を確認します。read-onlyの調査です。")
+        case "ユーザー作成のシナリオ":
+            return .init("利用者管理は本人の識別と必要最小限のアクセスが目的です。新規作成、認証手順、補助グループの追加を分け、主グループと既存所属も確認します。",
+                         "架空の研修アカウント trainee を作成し、許可済みの review グループだけ追加する。",
+                         "useradd -m trainee\nid trainee\nusermod -aG review trainee",
+                         "[模擬] trainee のUID、ホーム、既存所属と review の追加を確認",
+                         "passwdは別の対話手順。実アカウントや秘密は扱わず、管理権限は安易に付与しません。")
+        case "apt による実務パッケージ管理":
+            return .init("検索・索引更新・導入済み確認は別操作です。apt update は索引を取得し、apt install は依存関係や容量を確認して導入します。変更後は対象を限定して登録状態を確認します。",
+                         "架空Debian系端末で jq は未導入。",
+                         "apt search jq\napt update\napt install jq\napt list --installed jq",
+                         "[模擬] 利用可能な候補→索引更新→承認後の導入→[installed]",
+                         "update だけでは既存ソフトは更新されません。実端末では許可、配布元、容量・依存関係を確認します。")
+        case "systemctl コマンドの実践":
+            return .init("サービスの状態・開始停止・起動時設定は独立した情報です。status で状態を読み、必要なら保守枠と権限の確認後に変更します。",
+                         "架空の demo.service は active だが disabled。",
+                         "systemctl status demo.service\nsystemctl is-enabled demo.service",
+                         "Active: active (running)\ndisabled",
+                         "現在稼働中でも自動起動設定は無効なことがあります。enable と start は同義ではなく、restart は停止を伴う可能性があります。")
+        case "ネットワークトラブルシューティング":
+            return .init("通信調査では自端末アドレス、宛先へのICMP応答、経路、待ち受けソケットの観測を分けます。どれか一つだけではサービスの正常性を証明できません。",
+                         "文書用宛先 192.0.2.30 とローカル待受を調べる架空例。",
+                         "ping -c 2 192.0.2.30\ntraceroute 192.0.2.30\nnetstat -an",
+                         "[模擬] ICMP応答2件、一部ホップ無応答、127.0.0.1:8080 LISTEN",
+                         "無応答のホップがあっても終点に到達することがあります。ローカル待受は外部アクセスやHTTP成功を意味しません。")
+        case "ログ管理とシステムログ":
+            return .init("journalctl の基本は記録の読み取り。-n で件数、-u で対象サービス、-p で重要度、--since/-S で時間を絞ります。複数条件を組み合わせると検索範囲が狭まります。",
+                         "架空 demo.service の今日のエラー記録を読みたい。",
+                         "journalctl -u demo.service -p err --since today",
+                         "09:06 demo.service: timeout",
+                         "対象・時間・重要度を限定した記録です。err はより重大な優先度も含みます。ログの読み取り権限や保存状況に依存します。")
+        case "プロセス管理の実務シナリオ":
+            return .init("プロセス終了前に PID、所有者、起動内容、状態を照合します。TERM は終了要求で、終了したかは再確認します。PIDの再利用や共有サービスへの影響もあるため、無応答だけで強制終了しません。",
+                         "許可された架空のテスト処理 render PID421 と別処理422が存在。",
+                         "ps -p 421 -o pid,user,stat,cmd\npgrep -a render",
+                         "421 teacher R render draft\n422 teacher S render final",
+                         "同名でも対象は421だけです。停止許可・影響を確認し、通常の終了手順を優先します。")
+        default: return nil
+        }
+    }
 }
